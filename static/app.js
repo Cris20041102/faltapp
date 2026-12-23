@@ -1459,7 +1459,7 @@ function importHelp(v) {
   v.innerHTML = `
     <h1 class="h1">Importar desde Phoenix</h1>
     <p class="muted">Trae tus faltas y tus notas del registro oficial de la ULS sin anotarlas una por una. La primera vez guardas un botón en tu navegador (toma 1 minuto) y después basta con tocarlo estando en Phoenix.</p>
-    <p class="mt-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">¿Guardaste el botón antes del 10 de octubre? Bórralo y guárdalo de nuevo: el nuevo trae faltas y notas de una vez, desde cualquier página de Phoenix.</p>
+    <p class="mt-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">¿Guardaste el botón antes del 23 de diciembre? Bórralo y guárdalo de nuevo: el nuevo también trae la oferta de ramos del próximo semestre, para armar tu horario.</p>
     <section class="card mt-4">
       <p class="text-sm font-medium text-slate-600">¿Desde dónde lo vas a usar?</p>
       <div class="mt-2 grid grid-cols-3 gap-2">${Object.entries(tabs).map(([k, n]) => `
