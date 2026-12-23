@@ -20,7 +20,16 @@ const CALENDARS = [
     off: [["2026-09-14", "Receso Fiestas Patrias"], ["2026-09-15", "Receso Fiestas Patrias"], ["2026-09-16", "Receso Fiestas Patrias"],
       ["2026-09-17", "Receso Fiestas Patrias"], ["2026-09-18", "Independencia Nacional"],
       ["2026-10-09", "Día del funcionario y receso estudiantil"], ["2026-10-12", "Encuentro de Dos Mundos"]] },
+  // calendario académico 2027 (Res. Exenta Nº 3417): de inicio a término de clases; los feriados del país se cargan solos
+  { label: "Universidad de La Serena · 1er semestre 2027", name: "ULS 2027-1", term: "1-2027", start: "2027-03-15", end: "2027-07-02", country: "CL", off: [] },
+  { label: "Universidad de La Serena · 2º semestre 2027", name: "ULS 2027-2", term: "2-2027", start: "2027-08-09", end: "2027-12-03", country: "CL",
+    off: [["2027-09-13", "Receso Fiestas Patrias"], ["2027-09-14", "Receso Fiestas Patrias"], ["2027-09-15", "Receso Fiestas Patrias"],
+      ["2027-09-16", "Receso Fiestas Patrias"], ["2027-10-08", "Día del funcionario y receso estudiantil"]] },
 ];
+// los recesos del calendario van como días sin clases (409 = ya venía como feriado)
+const cargarRecesos = async (s, cal) => {
+  for (const [date, reason] of cal?.off || []) await api("POST", `/semesters/${s.id}/no-class-days`, { date, reason }, { quiet: true }).catch(() => {});
+};
 const COLOR = {
   verde: { cls: "bg-green-500 text-white", dot: "bg-green-500", label: "Puedes faltar" },
   amarillo: { cls: "bg-yellow-400 text-night", dot: "bg-yellow-400", label: "Justo en el límite" },
@@ -912,9 +921,7 @@ async function semestre(v) {
     const { preset, ...body } = formData(nf);
     const cal = CALENDARS[preset];
     const s = await api("POST", "/semesters", body);
-    for (const [date, reason] of cal?.off || []) {
-      await api("POST", `/semesters/${s.id}/no-class-days`, { date, reason }, { quiet: true }).catch(() => {}); // 409 = ya venía como feriado
-    }
+    await cargarRecesos(s, cal);
     const ok = cal || s.holidays_loaded;
     toast(ok ? "Semestre creado con feriados y recesos" : "Semestre creado. No pudimos cargar los feriados: agrégalos a mano.", !ok);
     location.hash = "#horario";
@@ -1874,7 +1881,7 @@ async function armar(v) {
 
 // un ramo de Teoría (con sus bloques de teoría y ejercicio) y uno de Laboratorio, con el % mínimo de la ULS (como el PDF)
 function crearSemestre(offer, combo) {
-  const ramos = {};
+  const cal = CALENDARS.find((c) => c.term === offer.term), ramos = {};
   for (const x of combo) {
     if (!x.bl.length) continue;
     const kind = x.sec[0] === "L" ? "L" : "T", r = (ramos[x.course.code + kind] ||= { name: x.course.name.slice(0, 80), kind, min_pct: kind === "L" ? 70 : 60, slots: [] });
@@ -1885,16 +1892,18 @@ function crearSemestre(offer, combo) {
     <form class="space-y-3 p-5" data-nuevo>
       <h2 class="h2">Crear el semestre con este horario</h2>
       <p class="muted">Se crea con ${lista.length} ramo${lista.length === 1 ? "" : "s"} y sus bloques, y pasa a ser tu semestre activo. El actual queda guardado: lo vuelves a activar en Semestre.</p>
-      <label class="field">Nombre<input class="input" name="name" required maxlength="60" value="${esc(offer.term.slice(2) + "-" + offer.term[0])}"></label>
+      <label class="field">Nombre<input class="input" name="name" required maxlength="60" value="${esc(cal?.name || offer.term.slice(2) + "-" + offer.term[0])}"></label>
       <div class="grid grid-cols-2 gap-3">
-        <label class="field">Primer día de clases<input class="input" name="start_date" type="date" required></label>
-        <label class="field">Último día de clases<input class="input" name="end_date" type="date" required></label>
+        <label class="field">Primer día de clases<input class="input" name="start_date" type="date" required value="${cal?.start || ""}"></label>
+        <label class="field">Último día de clases<input class="input" name="end_date" type="date" required value="${cal?.end || ""}"></label>
       </div>
+      ${cal ? `<p class="muted text-sm">Fechas del calendario académico ULS (inicio y término de clases), con sus recesos.</p>` : ""}
       <div class="grid grid-cols-2 gap-2"><button type="button" class="btn" data-close>Cancelar</button><button class="btn-primary">Crear semestre</button></div>
     </form>`, (d) => {
     $("[data-nuevo]", d).onsubmit = async (e) => {
       e.preventDefault();
       const s = await api("POST", "/semesters", { ...formData(e.target), country_code: "CL" }); // shortcut: la oferta viene de Phoenix (ULS, Chile); otro portal traería su país
+      await cargarRecesos(s, cal);
       for (const r of lista) await api("POST", `/semesters/${s.id}/courses`, r);
       closeDialog();
       toast(`Semestre ${s.name} creado con ${lista.length} ramo${lista.length === 1 ? "" : "s"}${s.holidays_loaded ? " y feriados" : ""}. Revisa el % mínimo de cada uno${metricas(combo).topes ? "; en los topes, en Inicio eliges a cuál vas" : ""}.`);

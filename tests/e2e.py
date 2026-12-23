@@ -693,12 +693,12 @@ def main():
             page.reload()  # lo marcado y la opción quedan
             expect(page.get_by_role("button", name="✓ Es tu elección")).to_be_visible()
             page.get_by_role("button", name="Crear semestre con este horario").click()
-            page.get_by_label("Primer día de clases").fill("2027-03-08")
-            page.get_by_label("Último día de clases").fill("2027-07-02")
+            expect(page.get_by_label("Primer día de clases")).to_have_value("2027-03-15")  # del calendario académico 2027
+            expect(page.get_by_label("Último día de clases")).to_have_value("2027-07-02")
             page.locator("#dlg").get_by_role("button", name="Crear semestre").click()
             page.wait_for_url("**/#horario")
             nuevo = next(x for x in httpx.get(URL + "/api/semesters", headers=hc).json() if x["active"])
-            assert nuevo["name"] == "2027-1", nuevo
+            assert (nuevo["name"], nuevo["start_date"], nuevo["end_date"]) == ("ULS 2027-1", "2027-03-15", "2027-07-02"), nuevo
             cursos = httpx.get(f"{URL}/api/semesters/{nuevo['id']}", headers=hc).json()["courses"]
             assert sorted((c["name"], c["kind"], c["min_pct"], len(c["slots"])) for c in cursos) == [
                 ("Base de Datos II", "L", 70, 1), ("Base de Datos II", "T", 60, 2), ("Ingeniería de Software I", "L", 70, 1), ("Ingeniería de Software I", "T", 60, 2)]
