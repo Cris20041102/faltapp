@@ -674,7 +674,16 @@ def main():
             page.get_by_label("Fútbol Damas y Varones").check()  # Ma/Ju 16:15: choca con la teoría de Software I
             expect(page.get_by_role("heading", name="Ningún horario calza")).to_be_visible()
             expect(page.locator("[data-resultado]")).to_contain_text("Ingeniería de Software I (Teoría) con Fútbol Damas y Varones (Laboratorio)")
+            expect(page.locator("[data-resultado]")).to_contain_text("márcale «Puede chocar» a uno")
+            page.locator('[data-choca="991910092"]').check()  # lo toma igual: Fútbol puede chocar
+            expect(page.locator("[data-cuantos]")).to_have_text("2 horarios posibles")
+            expect(page.locator("[data-topes]")).to_have_text("1 tope")  # el martes 16:15 (el jueves no tiene Software)
+            assert page.locator("[data-tope]").count() == 2
+            r1, r2 = (page.locator(f'[data-bloque="{x}"][data-tope]').bounding_box() for x in ("07071:T-1", "991910092:L-1"))
+            assert r1["x"] + r1["width"] <= r2["x"] + 1 or r2["x"] + r2["width"] <= r1["x"] + 1, (r1, r2)  # lado a lado, no uno encima del otro
             page.get_by_label("Fútbol Damas y Varones").uncheck()
+            expect(page.locator('[data-choca="991910092"]')).to_be_hidden()
+            expect(page.locator("[data-topes]")).to_have_count(0)
             page.get_by_role("button", name="Siguiente").click()
             expect(page.locator('[data-bloque="07073:L-1"]')).to_be_visible()
             page.get_by_role("button", name="Elegir esta opción").click()

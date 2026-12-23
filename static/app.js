@@ -1678,7 +1678,7 @@ const bindTheme = (v) => $$("[data-theme-pick]", v).forEach((b) => (b.onclick = 
   else pick();
 }));
 
-// ---------- próximo semestre: combinaciones de secciones sin topes, con la oferta del portal ----------
+// ---------- próximo semestre: combinaciones de secciones (sin topes, salvo los ramos que cada uno deja chocar) ----------
 const ABR = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
 const aMin = (h) => { const [a, b] = h.split(":"); return a * 60 + +b; };
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -1697,14 +1697,15 @@ function grupos(courses, sel) {
     .filter((g) => g.secs.length);
 }
 
-// todas las combinaciones sin topes: se corta una rama apenas una sección choca con lo ya elegido
-function combinar(gs, tope = 5000) {
+// todas las combinaciones sin topes: se corta una rama apenas una sección choca con lo ya elegido, salvo que uno de los
+// dos ramos sea de los que la persona dejó chocar (nunca la teoría con el laboratorio del mismo ramo)
+function combinar(gs, puede = new Set(), tope = 5000) {
   const out = [], elegidas = [];
   const paso = (k) => {
     if (out.length >= tope) return;
     if (k === gs.length) { out.push([...elegidas]); return; }
     for (const x of gs[k].secs) {
-      if (elegidas.some((e) => choque(e.bl, x.bl))) continue;
+      if (elegidas.some((e) => choque(e.bl, x.bl) && (e.course === x.course || !(puede.has(e.course.code) || puede.has(x.course.code))))) continue;
       elegidas.push(x);
       paso(k + 1);
       elegidas.pop();
@@ -1724,7 +1725,8 @@ function metricas(combo) {
     salida = Math.max(salida, fin);
     ventanas += ULS_BLOQUES.filter(([i, f]) => i >= ini && f <= fin && !bs.some((b) => b.i < f && i < b.f)).length;
   }
-  return { dias: Object.keys(dias).length, ventanas, entrada, salida };
+  const topes = combo.reduce((n, x, i) => n + combo.slice(i + 1).reduce((m, y) => m + x.bl.filter((a) => y.bl.some((b) => a.d === b.d && a.i < b.f && b.i < a.f)).length, 0), 0);
+  return { dias: Object.keys(dias).length, ventanas, entrada, salida, topes };
 }
 
 const ORDEN = {
@@ -1733,6 +1735,7 @@ const ORDEN = {
   dias: [(a, b) => a.m.dias - b.m.dias || a.m.ventanas - b.m.ventanas, "Menos días"],
   entrar: [(a, b) => b.m.entrada - a.m.entrada || a.m.ventanas - b.m.ventanas, "Entrar más tarde"],
   salir: [(a, b) => a.m.salida - b.m.salida || a.m.ventanas - b.m.ventanas, "Salir más temprano"],
+  topes: [(a, b) => a.m.topes - b.m.topes || a.m.ventanas - b.m.ventanas || a.m.dias - b.m.dias, "Menos topes"],
 };
 
 function grillaSemana(combo, quien) {
@@ -1744,13 +1747,18 @@ function grillaSemana(combo, quien) {
   return `<div class="grid min-w-[540px] overflow-hidden rounded-2xl border border-fg/10" style="grid-template-columns:44px repeat(${dias},minmax(0,1fr))">
     <div></div>${DAYS.slice(0, dias).map((d) => `<div class="border-b border-fg/10 py-1.5 text-center text-xs font-semibold">${d}</div>`).join("")}
     ${col(horas.map((m) => `<span class="absolute right-1 -translate-y-1/2 text-[11px] text-slate-500" style="top:${Math.max(8, (m - ini) * k)}px">${hhmm(m)}</span>`).join(""))}
-    ${DAYS.slice(0, dias).map((_, d) => col(lineas + combo.flatMap((x) => x.bl.filter((b) => b.d === d).map((b) => {
-      const amigos = quien(x.id), t = x.sec[0];
-      return `<div data-bloque="${esc(x.id)}" class="absolute inset-x-0.5 overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${t === "L" ? "border-amber-200 bg-amber-50" : t === "E" ? "border-sky-200 bg-sky-50" : "border-indigo-200 bg-indigo-50"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
+    ${DAYS.slice(0, dias).map((_, d) => {
+      const del = combo.flatMap((x) => x.bl.filter((b) => b.d === d).map((b) => ({ x, b })));
+      return col(lineas + del.map(({ x, b }) => {
+        // los que se pisan van lado a lado; shortcut: carriles por grupo de choque, una cadena de 3+ topes puede montarse un poco
+        const pisa = del.filter((o) => o.b.i < b.f && b.i < o.b.f), n = pisa.length, j = pisa.findIndex((o) => o.b === b);
+        const amigos = quien(x.id), t = x.sec[0], otros = pisa.filter((o) => o.b !== b).map((o) => o.x.course.name);
+        return `<div data-bloque="${esc(x.id)}" ${n > 1 ? "data-tope" : ""} class="absolute overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${n > 1 ? "border-2 border-rose-500" : ""} ${t === "L" ? "border-amber-200 bg-amber-50" : t === "E" ? "border-sky-200 bg-sky-50" : "border-indigo-200 bg-indigo-50"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px;left:calc(${(100 * j) / n}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${otros.length ? " · tope con " + otros.join(", ") : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
         <b class="line-clamp-2 font-semibold">${esc(x.course.name)}</b><span class="text-slate-500">${esc(x.sec)}${x.room ? " · " + esc(x.room) : ""}</span>
         ${amigos.length ? `<span class="absolute right-0.5 top-0.5 flex flex-col gap-0.5">${amigos.map((u) => `<span class="grid h-4 min-w-4 place-items-center rounded-full bg-indigo-500 px-1 text-[9px] font-bold text-white">${esc(iniciales(u))}</span>`).join("")}</span>` : ""}
       </div>`;
-    })).join(""))).join("")}
+      }).join(""));
+    }).join("")}
   </div>`;
 }
 
@@ -1767,7 +1775,7 @@ async function armar(v) {
     return;
   }
   const key = `armar:${offer.id}`;
-  let st = { sel: plan?.courses || [], orden: friends.length ? "amigos" : "ventanas", idx: 0 };
+  let st = { sel: plan?.courses || [], choca: [], orden: friends.length ? "amigos" : "ventanas", idx: 0 };
   try { Object.assign(st, JSON.parse(localStorage.getItem(key) || "null") || {}); } catch { /* sin storage */ }
   st.sel = st.sel.filter((c) => offer.courses.some((x) => x.code === c));
   let saved = plan?.sections.slice().sort().join() || "";
@@ -1777,42 +1785,44 @@ async function armar(v) {
 
   v.innerHTML = `
     <h1 class="h1">Próximo semestre</h1>
-    <p class="muted">${esc(semestreDe(offer.term))} · oferta de Phoenix del ${shortDate(String(offer.updated_at).slice(0, 10))}. Marca solo los ramos que vas a tomar: aparecen todas las combinaciones de secciones sin topes, con una teoría, un laboratorio y un ejercicio por ramo.</p>
+    <p class="muted">${esc(semestreDe(offer.term))} · oferta de Phoenix del ${shortDate(String(offer.updated_at).slice(0, 10))}. Marca solo los ramos que vas a tomar: aparecen todas las combinaciones de secciones sin topes, con una teoría, un laboratorio y un ejercicio por ramo. Si vas a tomar un ramo aunque choque con otro, márcale «Puede chocar».</p>
     <div class="mt-4 grid gap-4">
       <section class="card !py-2" aria-label="Ramos de la oferta">${Object.entries(porNivel).map(([lv, cs]) => `
         <details class="border-b border-fg/10 last:border-0" data-nivel="${esc(lv)}" ${cs.some((c) => st.sel.includes(c.code)) || (!st.sel.length && /º$/.test(lv)) ? "open" : ""}>
           <summary class="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">${esc(nivel(lv))}<span class="ml-auto text-xs font-normal text-slate-500" data-cuenta></span></summary>
-          ${cs.map((c) => `<label class="flex cursor-pointer items-start gap-2.5 py-1.5 text-sm"><input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" data-ramo="${esc(c.code)}" ${st.sel.includes(c.code) ? "checked" : ""}>
-            <span>${esc(c.name)}<span class="block text-xs text-slate-500">${c.sections.map((x) => esc(x.sec)).join(" · ")}</span></span></label>`).join("")}
+          ${cs.map((c) => `<div class="flex items-start gap-2 py-1.5"><label class="flex flex-1 cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" data-ramo="${esc(c.code)}" ${st.sel.includes(c.code) ? "checked" : ""}>
+            <span>${esc(c.name)}<span class="block text-xs text-slate-500">${c.sections.map((x) => esc(x.sec)).join(" · ")}</span></span></label>
+            <label class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-fg/10 px-2.5 py-1 text-xs ${st.sel.includes(c.code) ? "" : "hidden"}" data-choca-de="${esc(c.code)}"><input type="checkbox" class="accent-rose-600" data-choca="${esc(c.code)}" ${st.choca.includes(c.code) ? "checked" : ""}>Puede chocar</label></div>`).join("")}
         </details>`).join("")}
       </section>
       <section class="min-w-0" data-resultado aria-live="polite"></section>
     </div>`;
 
   const cuentas = () => $$("[data-nivel]", v).forEach((d) => {
-    const n = $$("input:checked", d).length;
+    const n = $$("[data-ramo]:checked", d).length;
     $("[data-cuenta]", d).textContent = n ? `${n} marcado${n > 1 ? "s" : ""}` : "";
   });
   const pintar = () => {
     const gs = grupos(offer.courses, st.sel), out = $("[data-resultado]", v);
-    const combos = combinar(gs).map((c) => ({ c, m: metricas(c), k: c.reduce((n, x) => n + quien(x.id).length, 0), id: c.map((x) => x.id).sort().join() }));
+    const combos = combinar(gs, new Set(st.choca.filter((x) => st.sel.includes(x)))).map((c) => ({ c, m: metricas(c), k: c.reduce((n, x) => n + quien(x.id).length, 0), id: c.map((x) => x.id).sort().join() }));
     combos.sort((ORDEN[st.orden] || ORDEN.ventanas)[0]);
     st.idx = Math.min(st.idx, Math.max(0, combos.length - 1));
     guardar();
     if (!st.sel.length) { out.innerHTML = `<div class="card text-center text-slate-500">Marca tus ramos y aquí aparece tu semana.</div>`; return; }
     if (!combos.length) {
       const topes = gs.flatMap((a, i) => gs.slice(i + 1).filter((b) => b.c !== a.c && a.secs.every((x) => b.secs.every((y) => choque(x.bl, y.bl)))).map((b) => [a, b]));
-      out.innerHTML = `<div class="card"><h2 class="h2">Ningún horario calza</h2><p class="muted mt-1">${topes.length ? "Estos ramos chocan en todas sus secciones:" : "Chocan entre varios a la vez: prueba quitando uno."}</p>
+      out.innerHTML = `<div class="card"><h2 class="h2">Ningún horario calza</h2><p class="muted mt-1">${topes.length ? "Estos ramos chocan en todas sus secciones:" : "Chocan entre varios a la vez: prueba quitando uno."} Si igual vas a tomar los dos, márcale «Puede chocar» a uno.</p>
         <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">${topes.map(([a, b]) => `<li>${esc(a.c.name)} (${TIPO[a.t]}) con ${esc(b.c.name)} (${TIPO[b.t]})</li>`).join("")}</ul></div>`;
       return;
     }
     const { c, m, k, id } = combos[st.idx], mia = id === saved;
+    const conTopes = combos.some((o) => o.m.topes);
     const varios = new Set(gs.filter((g) => g.secs.length > 1).map((g) => g.c.code + g.t));
     out.innerHTML = `
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div><h2 class="font-display text-2xl font-bold" data-cuantos>${combos.length}${combos.length >= 5000 ? "+" : ""} horario${combos.length > 1 ? "s" : ""} posible${combos.length > 1 ? "s" : ""}</h2>
-          <p class="muted">Opción ${st.idx + 1}: ${m.dias} días · ${m.ventanas} ventana${m.ventanas === 1 ? "" : "s"} · de ${hhmm(m.entrada)} a ${hhmm(m.salida)}${friends.length ? ` · ${k} con amigos` : ""}</p></div>
-        <label class="field w-full sm:w-56">Ordenar por<select class="input" data-orden>${Object.entries(ORDEN).filter(([o]) => o !== "amigos" || friends.length).map(([o, [, l]]) => `<option value="${o}" ${o === st.orden ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <p class="muted">Opción ${st.idx + 1}: ${m.dias} días · ${m.ventanas} ventana${m.ventanas === 1 ? "" : "s"} · de ${hhmm(m.entrada)} a ${hhmm(m.salida)}${friends.length ? ` · ${k} con amigos` : ""}${m.topes ? ` · <b class="text-rose-600" data-topes>${m.topes} tope${m.topes > 1 ? "s" : ""}</b>` : ""}</p></div>
+        <label class="field w-full sm:w-56">Ordenar por<select class="input" data-orden>${Object.entries(ORDEN).filter(([o]) => (o !== "amigos" || friends.length) && (o !== "topes" || conTopes)).map(([o, [, l]]) => `<option value="${o}" ${o === st.orden ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div>
       <div class="mt-3 flex items-center gap-2">
         <button class="btn" data-mover="-1" ${combos.length < 2 ? "disabled" : ""}>Anterior</button>
@@ -1830,8 +1840,8 @@ async function armar(v) {
         return `<li class="flex items-center gap-2 py-2 text-sm">${avatar(f, "sm")}<span class="flex-1">${esc(f.display_name)}</span><span class="text-slate-500">${n ? `${n} clase${n > 1 ? "s" : ""} juntos` : "Sin clases juntos"}</span></li>`;
       }).join("")}</ul></section>` : ""}
       ${combos.length > 1 ? `<section class="card mt-4 overflow-x-auto"><h2 class="h2">Todas las opciones${combos.length > 30 ? " (primeras 30)" : ""}</h2>
-        <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-500"><tr><th class="py-1">#</th><th>Días</th><th>Ventanas</th><th>Horario</th>${friends.length ? "<th>Amigos</th>" : ""}<th>Lo que cambia</th></tr></thead>
-        <tbody>${combos.slice(0, 30).map((o, i) => `<tr data-opcion="${i}" class="cursor-pointer border-t border-fg/10 ${i === st.idx ? "bg-indigo-50" : ""}"><td class="py-1.5">${i + 1}${o.id === saved ? " ✓" : ""}</td><td>${o.m.dias}</td><td>${o.m.ventanas}</td><td>${hhmm(o.m.entrada)}–${hhmm(o.m.salida)}</td>${friends.length ? `<td>${o.k}</td>` : ""}
+        <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-500"><tr><th class="py-1">#</th><th>Días</th><th>Ventanas</th><th>Horario</th>${friends.length ? "<th>Amigos</th>" : ""}${conTopes ? "<th>Topes</th>" : ""}<th>Lo que cambia</th></tr></thead>
+        <tbody>${combos.slice(0, 30).map((o, i) => `<tr data-opcion="${i}" class="cursor-pointer border-t border-fg/10 ${i === st.idx ? "bg-indigo-50" : ""}"><td class="py-1.5">${i + 1}${o.id === saved ? " ✓" : ""}</td><td>${o.m.dias}</td><td>${o.m.ventanas}</td><td>${hhmm(o.m.entrada)}–${hhmm(o.m.salida)}</td>${friends.length ? `<td>${o.k}</td>` : ""}${conTopes ? `<td class="${o.m.topes ? "font-semibold text-rose-600" : ""}">${o.m.topes}</td>` : ""}
           <td>${esc(o.c.filter((x) => varios.has(x.course.code + x.sec[0])).map((x) => `${x.course.name.split(" ").slice(0, 3).join(" ")} ${x.sec}`).join(" · ") || "—")}</td></tr>`).join("")}</tbody></table></section>` : ""}`;
     $("[data-orden]", out).onchange = (e) => { st.orden = e.target.value; st.idx = 0; pintar(); };
     $$("[data-mover]", out).forEach((b) => (b.onclick = () => { st.idx = (st.idx + Number(b.dataset.mover) + combos.length) % combos.length; pintar(); }));
@@ -1845,9 +1855,15 @@ async function armar(v) {
     $("[data-crear]", out).onclick = () => crearSemestre(offer, c);
   };
   v.addEventListener("change", (e) => {
-    const code = e.target.dataset?.ramo;
+    const { ramo: code, choca } = e.target.dataset || {};
+    if (choca !== undefined) {
+      st.choca = e.target.checked ? [...new Set([...st.choca, choca])] : st.choca.filter((x) => x !== choca);
+      st.idx = 0;
+      return pintar();
+    }
     if (code === undefined) return;
     st.sel = e.target.checked ? [...new Set([...st.sel, code])] : st.sel.filter((x) => x !== code);
+    $(`[data-choca-de="${CSS.escape(code)}"]`, v).classList.toggle("hidden", !e.target.checked);
     st.idx = 0;
     cuentas();
     pintar();
@@ -1881,7 +1897,7 @@ function crearSemestre(offer, combo) {
       const s = await api("POST", "/semesters", { ...formData(e.target), country_code: "CL" }); // shortcut: la oferta viene de Phoenix (ULS, Chile); otro portal traería su país
       for (const r of lista) await api("POST", `/semesters/${s.id}/courses`, r);
       closeDialog();
-      toast(`Semestre ${s.name} creado con ${lista.length} ramo${lista.length === 1 ? "" : "s"}${s.holidays_loaded ? " y feriados" : ""}. Revisa el % mínimo de cada uno.`);
+      toast(`Semestre ${s.name} creado con ${lista.length} ramo${lista.length === 1 ? "" : "s"}${s.holidays_loaded ? " y feriados" : ""}. Revisa el % mínimo de cada uno${metricas(combo).topes ? "; en los topes, en Inicio eliges a cuál vas" : ""}.`);
       location.hash = "#horario";
     };
   });
