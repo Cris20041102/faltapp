@@ -1,4 +1,4 @@
-const CACHE = "faltapp-v2"; // v2: borra copias viejas que pudieron guardar la página de Render
+const CACHE = "falven-v1"; // nombre nuevo: borra las copias del diseño anterior
 const SHELL = ["/", "/app.js", "/app.css", "/manifest.json", "/icon.svg"];
 
 // La versión nueva toma el control al tiro (si no, queda "esperando" mientras la app esté abierta y los avisos no se muestran)
@@ -6,11 +6,11 @@ self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) 
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 
-// Render dormido no cuelga: al navegador le responde al tiro su página "waking up". Eso no es Faltapp, así que ni se
-// muestra ni se guarda (las páginas de Faltapp cargan /app.js; los demás archivos no son HTML)
+// Render dormido no cuelga: al navegador le responde al tiro su página "waking up". Eso no es Falven, así que ni se
+// muestra ni se guarda (las páginas de Falven cargan /app.js; los demás archivos no son HTML)
 const ours = async (r) => r.ok && (!r.headers.get("content-type")?.includes("text/html") || (await r.clone().text()).includes("/app.js"));
 
-// Red primero, pero si el servidor no responde en 2 s o responde algo que no es Faltapp (Render dormido) se usa la
+// Red primero, pero si el servidor no responde en 2 s o responde algo que no es Falven (Render dormido) se usa la
 // copia guardada y la red la actualiza por detrás. Sin conexión: la copia. La API no pasa por aquí (la maneja api() en app.js).
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
@@ -27,9 +27,9 @@ self.addEventListener("fetch", (e) => {
     : net.catch((r) => r instanceof Response ? r : caches.match("/"))));
 });
 
-// Notificaciones push: el servidor manda {title, body, url}; al tocarla se abre esa pantalla de Faltapp
+// Notificaciones push: el servidor manda {title, body, url}; al tocarla se abre esa pantalla de Falven
 self.addEventListener("push", (e) => {
-  const d = e.data ? e.data.json() : { title: "Faltapp" };
+  const d = e.data ? e.data.json() : { title: "Falven" };
   e.waitUntil(self.registration.showNotification(d.title, {
     body: d.body || "", icon: "/icon-192.png", badge: "/icon-192.png", tag: d.tag, data: { url: d.url || "/#inicio" },
   }));

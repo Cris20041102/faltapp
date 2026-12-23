@@ -26,6 +26,18 @@ URL = f"http://127.0.0.1:{PORT}"
 PHX = "https://phoenix.cic.userena.cl/modulos/bitacora/alumnos/informacion/"
 
 
+def pausar(srv, si):
+    """Congela o reanuda el servidor, como Render dormido (Windows no tiene SIGSTOP/SIGCONT)."""
+    if sys.platform != "win32":
+        srv.send_signal(signal.SIGSTOP if si else signal.SIGCONT)
+        return
+    import ctypes
+    nt = ctypes.WinDLL("ntdll")
+    fn = nt.NtSuspendProcess if si else nt.NtResumeProcess
+    fn.argtypes = [ctypes.c_void_p]
+    assert fn(int(srv._handle)) == 0
+
+
 def new_tab(page):
     with page.expect_popup() as pop:
         page.evaluate("window.open('about:blank')")
@@ -135,7 +147,10 @@ def main():
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}", "FALTAPP_NO_HOLIDAYS": "1",
            "RESEND_API_KEY": "re_e2e", "RESEND_URL": "http://127.0.0.1:8767/emails", "PUBLIC_URL": URL}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, capture_output=True)
-    srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)], cwd=ROOT, env=env,
+    exe = sys.executable
+    if sys.platform == "win32":  # el python de .venv solo lanza otro proceso: se abre el de verdad para poder pausarlo
+        exe, env["__PYVENV_LAUNCHER__"] = sys._base_executable, sys.executable
+    srv = subprocess.Popen([exe, "-m", "uvicorn", "app.main:app", "--port", str(PORT)], cwd=ROOT, env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):
@@ -166,6 +181,12 @@ def main():
             expect(page.get_by_label("Término")).to_have_value("2026-12-04")
             page.get_by_role("button", name="Crear semestre").click()
             page.wait_for_url("**/#horario")
+            page.get_by_role("button", name="Miércoles", exact=True).click()  # en el celular se ve un día a la vez
+            expect(page.get_by_role("button", name="Agregar clase el Miércoles")).to_be_visible()
+            expect(page.get_by_role("button", name="Agregar clase el Jueves")).to_be_hidden()
+            page.set_viewport_size({"width": 1366, "height": 850})  # el horario completo, en PC
+            expect(page.locator("#me")).to_contain_text("@cristian")
+            expect(page.get_by_role("button", name="Agregar clase el Jueves")).to_be_visible()
             page.goto(URL + "/#semestre")
             expect(page.get_by_text("Receso Fiestas Patrias")).to_have_count(4)  # 14 al 17/09
 
@@ -218,6 +239,7 @@ def main():
             page.get_by_role("button", name="Guardar").click()
             expect(page.get_by_text("Bases de Datos").first).to_be_visible()
 
+            page.set_viewport_size({"width": 390, "height": 844})
             page.goto(URL + "/#inicio")
             card = page.locator("[data-course]").filter(has_text="Bases de Datos")
             expect(card.locator("[data-quedan]")).to_have_text("4")
@@ -255,11 +277,11 @@ def main():
 
             # perfil: estado, descripción, color, foto
             page.locator("#hdr a").click()
-            page.get_by_label("Estado").fill("Probando Faltapp")
+            page.get_by_label("Estado").fill("Probando Falven")
             page.get_by_label("Descripción").fill("Hola, soy de prueba")
-            page.get_by_label("Color #16a34a").check()
+            page.get_by_label("Coral").check()
             page.get_by_role("button", name="Guardar perfil").click()
-            expect(page.locator("[data-card]").get_by_text("Probando Faltapp")).to_be_visible()
+            expect(page.locator("[data-card]").get_by_text("Probando Falven")).to_be_visible()
             png = Path(tempfile.mkdtemp()) / "yo.png"
             png.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
             page.get_by_label("Cambiar foto").set_input_files(str(png))
@@ -267,7 +289,7 @@ def main():
 
             # apariencia: sigue el modo del dispositivo y se puede fijar a mano (queda guardado)
             bg = lambda c: page.wait_for_function(f"getComputedStyle(document.documentElement).backgroundColor === '{c}'", timeout=3000)
-            noche, claro = "rgb(10, 1, 24)", "rgb(246, 244, 251)"
+            noche, claro = "rgb(15, 23, 39)", "rgb(244, 247, 252)"
             expect(page.get_by_role("button", name="Automático")).to_have_attribute("aria-pressed", "true")
             page.emulate_media(color_scheme="dark")
             bg(noche)
@@ -281,10 +303,10 @@ def main():
             # las opciones de un <select> con fondo y texto propios (si no, en Windows salen blanco sobre blanco)
             opt = lambda fondo, texto: page.wait_for_function(
                 f"(o => getComputedStyle(o).backgroundColor === '{fondo}' && getComputedStyle(o).color === '{texto}')(document.querySelector('select option'))", timeout=3000)
-            opt("rgb(18, 10, 36)", "rgb(255, 255, 255)")
+            opt("rgb(23, 36, 58)", "rgb(237, 244, 255)")
             page.get_by_role("button", name="Automático").click()
             bg(claro)
-            opt("rgb(255, 255, 255)", "rgb(12, 6, 22)")
+            opt("rgb(252, 253, 255)", "rgb(20, 40, 68)")
             expect(page.locator("html")).not_to_have_attribute("data-theme", "dark")
 
             # importar desde Phoenix con el marcador; en los días que Phoenix registró, manda Phoenix
@@ -311,7 +333,7 @@ def main():
             imp.get_by_role("button", name="Importar").click()
             imp.wait_for_url("**/#inicio")
             expect(imp.locator("[data-course]").filter(has_text="Bases de Datos").locator("[data-quedan]")).to_have_text("2")
-            expect(imp.locator("[data-course]").filter(has_text="Bases de Datos")).to_contain_text("✅ Justificadas: 2/09")
+            expect(imp.locator("[data-course]").filter(has_text="Bases de Datos")).to_contain_text("Justificadas: 2/09")
 
             # un marcador antiguo (leía dentro de Phoenix) sigue importando, pero pide renovarlo
             old = {"asistencia": [{"name": "Bases de Datos I", "section": "[L-1]", "absent": ["2026-08-19", "2026-08-26"],
@@ -402,8 +424,8 @@ def main():
                     break
                 page.wait_for_timeout(100)
             cdp.send("ServiceWorker.deliverPushMessage", {"origin": URL, "registrationId": rid,
-                                                          "data": '{"title": "📝 Mañana: Certamen 2", "body": "BD", "url": "/#agenda"}'})
-            wait_notification(page, "📝 Mañana: Certamen 2")
+                                                          "data": '{"title": "Mañana: Certamen 2", "body": "BD", "url": "/#agenda"}'})
+            wait_notification(page, "Mañana: Certamen 2")
 
             # un diálogo abierto no debe quedar encima al cambiar de pantalla (ej: botón atrás)
             page.goto(URL + "/#inicio")
@@ -436,6 +458,7 @@ def main():
             # quitarla y anotarla a mano desde el mismo día
             page.locator("#dlg [data-close]").click()
             bd = page.locator("[data-course]").filter(has_text="Bases de Datos")
+            bd.locator("summary").click()  # el detalle del ramo
             page.get_by_role("button", name="Quitar recuperación del 26/09").click()
             expect(bd).not_to_contain_text("recuperada")
             sab.click()
@@ -462,7 +485,7 @@ def main():
             dlg.get_by_label("Nota de Certamen 1").fill("2")
             dlg.get_by_label("Nota de Certamen 2").fill("1")
             dlg.get_by_role("button", name="Guardar", exact=True).click()
-            expect(page.locator("[data-riesgo]")).to_contain_text("Bases de Datos · 😬 No alcanza")
+            expect(page.locator("[data-riesgo]")).to_contain_text("Bases de Datos · No alcanza")
             expect(page.locator("[data-promedio]")).to_have_text("1,5")
             page.goto(URL + "/#importar")
             href = page.locator("[data-bm]").get_attribute("href")
@@ -490,7 +513,7 @@ def main():
             expect(imp.locator("li", has_text="2° Prueba Parcial")).to_contain_text("Prueba · Bases de Datos · de Phoenix")
             expect(imp.locator("li", has_text="2° Prueba Parcial").get_by_role("button")).to_have_count(0)
             # la agenda en el calendario del celular: enlace .ics privado con las pruebas (también las de Phoenix)
-            imp.get_by_role("button", name="📅 En tu celular").click()
+            imp.get_by_role("button", name="En tu celular").click()
             webcal = imp.locator("[data-cal-ios]").get_attribute("href")
             assert webcal.startswith("webcal://127.0.0.1"), webcal
             ics = httpx.get(webcal.replace("webcal:", "http:", 1)).text
@@ -514,13 +537,13 @@ def main():
             expect(page.locator("[data-progress]")).to_be_visible()
             page.wait_for_function("navigator.serviceWorker.controller !== null")
             waking = page.get_by_text("Despertando el servidor")
-            srv.send_signal(signal.SIGSTOP)  # conexiones colgadas, igual que mientras Render despierta
+            pausar(srv, True)  # conexiones colgadas, igual que mientras Render despierta
             try:
                 page.reload()
                 expect(waking).to_be_visible(timeout=8000)
                 expect(page.locator("[data-progress]")).to_be_visible(timeout=8000)  # lo último guardado
             finally:
-                srv.send_signal(signal.SIGCONT)
+                pausar(srv, False)
             expect(waking).to_be_hidden(timeout=10000)
             expect(page.locator("[data-progress]")).to_be_visible()
 
@@ -559,7 +582,7 @@ def main():
             assert ip.evaluate("window.__calls.filter((u) => u.includes('/summary')).length") == 1, ip.evaluate("window.__calls")
             # …salvo que ya haya escrito algo: una respuesta distinta no le borra el texto (lo nuevo se ve al volver a la pantalla)
             ip.evaluate("location.hash = '#perfil'")
-            expect(ip.locator("[data-card]")).to_contain_text("Probando Faltapp")
+            expect(ip.locator("[data-card]")).to_contain_text("Probando Falven")
             assert httpx.patch(URL + "/api/me", headers=hdr, json={"status": "Desde otro aparato"}).status_code == 200
             ip.reload()
             ip.get_by_label("Estado").fill("escribiendo")
@@ -570,7 +593,7 @@ def main():
             ip.evaluate("location.hash = '#inicio'")
             ip.evaluate("location.hash = '#perfil'")
             expect(ip.locator("[data-card]")).to_contain_text("Desde otro aparato")
-            assert httpx.patch(URL + "/api/me", headers=hdr, json={"status": "Probando Faltapp"}).status_code == 200  # se deja como estaba
+            assert httpx.patch(URL + "/api/me", headers=hdr, json={"status": "Probando Falven"}).status_code == 200  # se deja como estaba
             assert httpx.request("DELETE", URL + "/api/absences", headers=hdr, json={"date": "2026-11-25"}).status_code == 204
             ic.close()
 
@@ -581,7 +604,7 @@ def main():
             rp.get_by_role("button", name="¿Olvidaste tu contraseña?").click()
             # sin código ni correo verificado nadie puede comprobar de quién es la cuenta: se dice tal cual
             expect(rp.get_by_text("no hay forma de comprobar que la cuenta es tuya")).to_be_visible()
-            expect(rp.get_by_text("quien administra Faltapp")).to_have_count(0)
+            expect(rp.get_by_text("quien administra Falven")).to_have_count(0)
             rp.get_by_label("Usuario", exact=True).fill("cristian")
             rp.get_by_label("Código de recuperación").fill(code.lower())
             rp.get_by_label("Contraseña nueva").fill("nueva123")
@@ -599,7 +622,7 @@ def main():
             page.wait_for_url("**/#inicio")
             expect(page.locator("[data-progress]")).to_be_visible()
 
-            # cuenta de antes (sin código de recuperación): al abrir Faltapp tiene que crearlo; el cuadro no se puede saltar
+            # cuenta de antes (sin código de recuperación): al abrir Falven tiene que crearlo; el cuadro no se puede saltar
             tok = httpx.post(URL + "/api/auth/register", json={"username": "antigua", "display_name": "Antigua", "password": "secreto1"}).json()["token"]
             con = sqlite3.connect(db)
             con.execute("UPDATE users SET recovery_hash = NULL WHERE username = 'antigua'")
@@ -687,11 +710,11 @@ def main():
             page.get_by_role("button", name="Siguiente").click()
             expect(page.locator('[data-bloque="07073:L-1"]')).to_be_visible()
             page.get_by_role("button", name="Elegir esta opción").click()
-            expect(page.get_by_role("button", name="✓ Es tu elección")).to_be_visible()
+            expect(page.get_by_role("button", name="Es tu elección")).to_be_visible()
             plan = httpx.get(URL + "/api/offers/current", headers=ha).json()["friends"]
             assert [(f["username"], sorted(f["sections"])) for f in plan] == [("cristian", ["07071:L-1", "07071:T-1", "07073:L-1", "07073:T-1"])]  # la amiga la ve
             page.reload()  # lo marcado y la opción quedan
-            expect(page.get_by_role("button", name="✓ Es tu elección")).to_be_visible()
+            expect(page.get_by_role("button", name="Es tu elección")).to_be_visible()
             page.get_by_role("button", name="Crear semestre con este horario").click()
             expect(page.get_by_label("Primer día de clases")).to_have_value("2027-03-15")  # del calendario académico 2027
             expect(page.get_by_label("Último día de clases")).to_have_value("2027-07-02")
@@ -717,7 +740,7 @@ def main():
             page.reload()
             expect(page.locator("[data-email-card]")).to_contain_text("cris@correo.cl")
             # olvidó la contraseña y no tiene el código: pide el enlace con su correo y pone otra
-            vp.get_by_role("link", name="Entrar a Faltapp").click()
+            vp.get_by_role("link", name="Entrar a Falven").click()
             vp.get_by_role("button", name="¿Olvidaste tu contraseña?").click()
             vp.get_by_label("Usuario o correo").fill("cris@correo.cl")
             vp.get_by_role("button", name="Enviarme el enlace").click()

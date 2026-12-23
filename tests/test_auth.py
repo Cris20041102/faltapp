@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 
@@ -37,9 +38,12 @@ def test_validaciones_registro(client):
     assert client.post("/api/auth/register", json={"username": "ana", "password": "123", "display_name": "A"}).status_code == 422
 
 
+WIN = {k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ}  # sin esto Python no abre sockets en Windows
+
+
 def test_migracion_sqlite(tmp_path):
     url = f"sqlite:///{tmp_path}/m.db"
-    r = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], env={"DATABASE_URL": url, "PATH": ""},
+    r = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], env={"DATABASE_URL": url, "PATH": "", **WIN},
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     tables = set(inspect(create_engine(url)).get_table_names())
@@ -48,7 +52,7 @@ def test_migracion_sqlite(tmp_path):
 
 
 def test_jwt_secret_obligatorio_fuera_de_sqlite():
-    env = {"DATABASE_URL": "postgresql://u:p@localhost/db", "PATH": ""}
+    env = {"DATABASE_URL": "postgresql://u:p@localhost/db", "PATH": "", **WIN}
     r = subprocess.run([sys.executable, "-c", "import app.auth"], env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "JWT_SECRET" in r.stderr
 

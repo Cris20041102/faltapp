@@ -9,6 +9,64 @@ const today = () => iso(new Date());
 const parse = (s) => new Date(s + "T12:00:00");
 const weekdayOf = (s) => (parse(s).getDay() + 6) % 7; // 0 = lunes, como en el backend
 
+// íconos propios: trazos de 24x24 (los del menú están en index.html)
+const ICONS = {
+  horario: "M4.5 5.5h15v14h-15zM4.5 10h15M9.5 10v9.5m5-9.5v9.5M4.5 15h15M16 3.5v4",
+  amigos: "M11.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM4.5 19.5v-1.25A4.25 4.25 0 0 1 8.75 14h5.5a4.25 4.25 0 0 1 4.25 4.25v1.25zM17 5a3 3 0 0 1 0 5.5M19 14a3.5 3.5 0 0 1 2 3",
+  propuestas: "M4 6h16v12H4zM4.5 7l7.5 6 7.5-6M15.5 4h3",
+  notas: "M6 4h12v16H6zM9 10h6m-6 4h6M14 6.5h2",
+  agenda: "M4.5 6h15v13.5h-15zM4.5 10h15M8 4v4m8-4v4m-7 7 2 2 4-4",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4",
+  moon: "M20 15.5A8.6 8.6 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z",
+  prev: "m14.5 6-6 6 6 6",
+  next: "m9.5 6 6 6-6 6",
+  down: "m6 9 6 6 6-6",
+  close: "m6 6 12 12M18 6 6 18",
+  check: "m5 12 4.5 4.5L19 7",
+  stop: "M7.5 3.5h9l4 4v9l-4 4h-9l-4-4v-9zM8.5 12h7",
+  limit: "M10.8 4.7a1.4 1.4 0 0 1 2.4 0l7.3 12.4a1.4 1.4 0 0 1-1.2 2.1H4.7a1.4 1.4 0 0 1-1.2-2.1zM12 9v3.5m0 3h.1",
+  bell: "M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zm5 3h4m-2-18v2",
+  import: "M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5",
+  test: "M12 5 19 12 12 19 5 12z",
+  absent: "M6 6h12v12H6zM9 15l6-6",
+  attended: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z",
+  undo: "M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3",
+  add: "M12 5v14M5 12h14",
+  trash: "M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14m-8 3v7m4-7v7",
+  edit: "m5 15-1 5 5-1L20 8l-4-4L5 15Zm8-8 4 4",
+  copy: "M8 8h12v12H8zM5 16H4V4h12v1m-5 6h6m-6 3h4",
+  error: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-3 6 6 6m0-6-6 6",
+  secured: "M12 3 5 6v5c0 4.5 2.8 7.7 7 10 4.2-2.3 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-4",
+  failing: "M4 5v14h16M7 9l5 4 3-1 4 4m-4 0h4v-4",
+  key: "M10 13a5 5 0 1 1 3.5-8.5 5 5 0 0 1 0 7L6 19H3v-3l3.5-3.5M11 7h.1",
+  mail: "M4 6h16v12H4zM4 7l8 6 8-6M8 4h3",
+  appearance: "M12 4a8 8 0 1 0 0 16c2 0 1-2 2.5-3.5S20 17 20 13a9 9 0 0 0-8-9ZM8 10h.1m2.9-2h.1m3.9 1h.1m1.9 3h.1",
+  career: "m3 9 9-5 9 5-9 5-9-5Zm4 3v5c3 2 7 2 10 0v-5m3-2v6",
+  exam: "M6 5h12v15H6zM9 8h6m-6 4h6m-6 4h4M15 3v4",
+  makeup: "M5 6h14v14H5zM5 10h14M9 4v4m6-4v4m-6 7h6m-3-2 3 2-3 2",
+  justified: "M5 4h10l4 4v12H5zM15 4v5h4m-10 5 2 2 4-4",
+  profile: "M12 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM4 20v-2a4 4 0 0 1 4-4h6m1 4 2 2 4-4",
+  calendar: "M4 6h16v14H4zM4 10h16M8 4v4m8-4v4m-8 6h2m4 0h2m-8 3h2",
+  streak: "M12 3c2 4 5 6 6 10a6 6 0 1 1-12 0c0-2 1-4 2-5 0 2 1 2 2 3 2-3 2-5 2-8Zm0 11c-1 2-2 3-2 4",
+  logout: "M11 5H5v14h6m-1-7h11m-4-4 4 4-4 4",
+  photo: "M4 6h16v13H4zM8 6l1.5-2h5L16 6m-7 6a3 3 0 1 0 6 0 3 3 0 0 0-6 0Z",
+  phone: "M7 3h10v18H7zM7 6h10m-6 12h2",
+  rocket: "M8 15 5 12l3-4 4-1c2-3 5-4 8-4 0 3-1 6-4 8l-1 4-4 3-3-3Zm5-5 2-2M7 17l-3 3m3-1 2-2",
+  arrange: "M4 5h16v14H4zM4 9h16m-11 0v10m5-10v10M6 13h1m4 2h1m4-3h2",
+};
+const icon = (name, size = 18, cls = "") => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 ${cls}"><path d="${ICONS[name]}"/></svg>`;
+// encabezado de cada pantalla; back: pantalla a la que vuelve
+const titulo = (t, { kicker = "Falven", desc = "", tools = "", back = "" } = {}) => `
+  <header class="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4 lg:mb-6">
+    <div class="min-w-0">
+      ${back ? `<a href="#${back}" class="link mb-1 inline-flex min-h-11 items-center gap-1 text-sm">${icon("prev", 17)}${back[0].toUpperCase() + back.slice(1)}</a>`
+        : `<p class="mb-1 flex items-center gap-2 text-sm font-extrabold text-brand"><span class="h-2 w-2 shrink-0 rounded-full bg-accent"></span>${kicker}</p>`}
+      <h1 class="h1">${t}</h1>${desc ? `<p class="muted mt-2 max-w-2xl">${desc}</p>` : ""}
+    </div>${tools ? `<div class="flex flex-wrap items-center gap-2">${tools}</div>` : ""}
+  </header>`;
+const cerrar = `<button type="button" data-close class="btn-icon" aria-label="Cerrar">${icon("close")}</button>`;
+const dlgTitulo = (t, sub = "") => `<div class="mb-4 flex items-start justify-between gap-2"><div class="min-w-0"><h2 class="h2">${t}</h2>${sub ? `<p class="muted mt-1">${sub}</p>` : ""}</div>${cerrar}</div>`;
+
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -31,12 +89,12 @@ const cargarRecesos = async (s, cal) => {
   for (const [date, reason] of cal?.off || []) await api("POST", `/semesters/${s.id}/no-class-days`, { date, reason }, { quiet: true }).catch(() => {});
 };
 const COLOR = {
-  verde: { cls: "bg-green-500 text-white", dot: "bg-green-500", label: "Puedes faltar" },
-  amarillo: { cls: "bg-yellow-400 text-night", dot: "bg-yellow-400", label: "Justo en el límite" },
-  rojo: { cls: "bg-red-500 text-white", dot: "bg-red-500", label: "No puedes faltar" },
-  falta: { cls: "bg-fg text-canvas", dot: "bg-fg", label: "Falta marcada" },
-  asistio: { cls: "bg-slate-200 text-slate-600", dot: "bg-slate-300", label: "Fuiste" },
-  gris: { cls: "text-slate-400", dot: "bg-slate-100 border border-slate-300", label: "Sin clases" },
+  verde: { icon: "check", tone: "text-good", soft: "bg-good-soft text-good", label: "Puedes faltar" },
+  amarillo: { icon: "limit", tone: "text-warn", soft: "bg-warn-soft text-warn", label: "Justo en el límite" },
+  rojo: { icon: "stop", tone: "text-bad", soft: "bg-bad-soft text-bad", label: "No puedes faltar" },
+  falta: { icon: "absent", tone: "text-brand", soft: "text-brand", label: "Falta marcada" },
+  asistio: { icon: "attended", tone: "text-muted", soft: "text-muted", label: "Fuiste" },
+  gris: { tone: "text-muted", label: "Sin clases" },
 };
 const longDate = (s) => { const d = parse(s); return `${DAYS[(d.getDay() + 6) % 7] || "Domingo"} ${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()}`; };
 const shortDate = (s) => { const d = parse(s); return `${d.getDate()}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
@@ -49,14 +107,15 @@ const store = {
 let token = store.get("token");
 let ME = null;
 
-// undo (opcional): función que revierte lo recién hecho; el aviso trae un botón «Deshacer» y dura el doble
+// bad: true = error, "aviso" = advertencia. undo (opcional): función que revierte lo recién hecho; el aviso trae un botón «Deshacer» y dura el doble
 function toast(msg, bad = false, undo) {
   const el = document.createElement("div");
-  el.className = `pointer-events-auto max-w-sm rounded-xl px-4 py-2 text-sm font-medium shadow-lg ${bad ? "bg-red-600 text-white" : "border border-white/10 bg-[#1a1030] text-white"}`;
-  el.textContent = msg;
+  el.className = `pointer-events-auto flex max-w-sm items-center gap-2 rounded-control px-4 py-2.5 text-sm font-bold shadow-lg ${bad === "aviso" ? "bg-warn-soft text-warn" : bad ? "bg-bad-soft text-bad" : "bg-hero text-hero-fg"}`;
+  el.innerHTML = `${icon(bad === "aviso" ? "limit" : bad ? "error" : "check")}<span></span>`;
+  el.lastChild.textContent = msg;
   if (undo) {
     const b = document.createElement("button");
-    b.className = "pl-5 font-semibold underline";
+    b.className = "min-h-11 pl-3 font-extrabold underline";
     b.textContent = "Deshacer";
     b.onclick = () => { el.remove(); undo(); };
     el.append(b);
@@ -173,39 +232,44 @@ function calendar(el, key, colors, range, onPick, marks = new Set()) {
   for (let d = 1; d <= n; d++) {
     const k = `${m}-${String(d).padStart(2, "0")}`;
     const c = colors[k];
-    const ring = (k === today() ? " ring-2 ring-indigo-500 ring-offset-1" : "") + (marks.has(k) ? " relative after:absolute after:right-1 after:top-1 after:h-2 after:w-2 after:rounded-full after:bg-red-600 after:ring-2 after:ring-white" : "");
+    const hoy = k === today();
+    const dia = `<span class="grid h-9 w-full max-w-10 place-items-center rounded-control ${hoy ? "bg-brand text-on-brand" : c === "falta" ? "bg-soft text-brand" : !c || c === "gris" ? "text-muted" : "text-fg"} ${c && onPick && !hoy ? "group-hover/dia:bg-soft" : ""}">${d}</span>`
+      + (marks.has(k) ? icon("test", 12, `absolute right-[3px] top-[3px] ${hoy ? "text-on-brand" : "text-brand"}`) : "")
+      + (c && COLOR[c].icon ? icon(COLOR[c].icon, 14, `absolute bottom-[2px] right-[2px] rounded-sm ${hoy && (c === "falta" || c === "asistio") ? "text-on-brand" : COLOR[c].soft}`) : "");
+    const label = `${longDate(k)}${c ? `, ${COLOR[c].label.toLowerCase()}` : ""}${marks.has(k) ? ", prueba" : ""}`;
+    const cls = `group/dia relative grid min-h-11 place-items-center text-sm font-bold`;
     cells.push(c && onPick // también los días sin clases: ahí se anota una clase recuperativa
-      ? `<button data-date="${k}" title="${COLOR[c].label}" class="aspect-square rounded-lg text-sm ${c === "gris" ? "" : "font-semibold"} ${COLOR[c].cls}${ring}">${d}</button>`
-      : `<div ${c ? `data-date="${k}"` : ""} title="${c ? COLOR[c].label : ""}" class="grid aspect-square place-items-center rounded-lg text-sm ${c ? COLOR[c].cls : "text-slate-300"}${ring}">${d}</div>`);
+      ? `<button data-date="${k}" title="${label}" aria-label="${label}" class="${cls}">${dia}</button>`
+      : `<div ${c ? `data-date="${k}"` : ""} title="${label}" class="${cls}">${dia}</div>`);
   }
   el.innerHTML = `
-    <div class="mb-3 flex items-center justify-between">
-      <button data-month-prev class="btn h-9 w-9 !p-0" ${m <= first ? "disabled" : ""} aria-label="Mes anterior">&#8249;</button>
-      <h3 class="font-semibold">${MONTHS[mo - 1]} ${y}</h3>
-      <button data-month-next class="btn h-9 w-9 !p-0" ${m >= last ? "disabled" : ""} aria-label="Mes siguiente">&#8250;</button>
+    <div class="flex items-center justify-between gap-1">
+      <button data-month-prev class="btn-icon" ${m <= first ? "disabled" : ""} aria-label="Mes anterior">${icon("prev", 17)}</button>
+      <h3 class="text-sm font-extrabold">${MONTHS[mo - 1]} ${y}</h3>
+      <button data-month-next class="btn-icon" ${m >= last ? "disabled" : ""} aria-label="Mes siguiente">${icon("next", 17)}</button>
     </div>
-    <div class="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-medium text-slate-400">${["L", "M", "M", "J", "V", "S", "D"].map((d) => `<div>${d}</div>`).join("")}</div>
-    <div class="grid grid-cols-7 gap-1">${cells.join("")}</div>`;
+    <div class="mt-1 grid grid-cols-7 text-center text-sm font-bold text-muted">${[...SHORT, "Dom"].map((d) => `<div class="py-1">${d}</div>`).join("")}</div>
+    <div class="grid grid-cols-7">${cells.join("")}</div>`;
   $("[data-month-prev]", el).onclick = () => { calMonths[key] = shiftMonth(m, -1); calendar(el, key, colors, range, onPick, marks); };
   $("[data-month-next]", el).onclick = () => { calMonths[key] = shiftMonth(m, 1); calendar(el, key, colors, range, onPick, marks); };
   if (onPick) $$("button[data-date]", el).forEach((b) => (b.onclick = () => onPick(b.dataset.date)));
 }
 
 const legend = (keys = ["verde", "amarillo", "rojo", "falta", "asistio"], withTests = false) =>
-  `<div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">${withTests ? `<span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-red-600"></span>Prueba</span>` : ""}${keys.map((k) => `<span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded ${COLOR[k].dot}"></span>${COLOR[k].label}</span>`).join("")}</div>`;
+  `<ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-line pt-3 text-sm font-bold text-muted">${withTests ? `<li class="flex items-center gap-1">${icon("test", 14, "text-brand")}Prueba</li>` : ""}${keys.map((k) => `<li class="flex items-center gap-1">${icon(COLOR[k].icon, 14, COLOR[k].tone)}${COLOR[k].label}</li>`).join("")}</ul>`;
 
 // ---------- código de recuperación ----------
 // Se muestra una sola vez (el servidor guarda solo su hash): con el usuario y este código se pone una contraseña nueva
 function showRecovery(code, then) {
   openDialog(`
     <div class="p-5">
-      <h2 class="h2">🔑 Tu código de recuperación</h2>
+      <h2 class="h2">Tu código de recuperación</h2>
       <p class="muted">Si olvidas tu contraseña, con tu usuario y este código pones una nueva. Guárdalo (una captura o en tus notas): no lo vas a volver a ver.</p>
-      <p data-recovery-code class="mt-4 rounded-xl bg-indigo-50 p-3 text-center font-mono text-xl font-bold text-indigo-900">${esc(code)}</p>
-      <div class="mt-4 grid grid-cols-2 gap-2"><button data-copy-code class="btn">Copiar</button><button data-saved class="btn-primary">Ya lo guardé</button></div>
+      <p data-recovery-code class="mt-4 rounded-control bg-soft p-3 text-center font-mono text-xl font-bold text-brand">${esc(code)}</p>
+      <div class="mt-4 grid grid-cols-2 gap-2"><button data-copy-code class="btn">${icon("copy", 17)}Copiar</button><button data-saved class="btn-primary">Ya lo guardé</button></div>
     </div>`, (d) => {
     dlgLocked = true;
-    $("[data-copy-code]", d).onclick = async () => { try { await navigator.clipboard.writeText(code); toast("Código copiado ✓"); } catch { toast(code); } };
+    $("[data-copy-code]", d).onclick = async () => { try { await navigator.clipboard.writeText(code); toast("Código copiado"); } catch { toast(code); } };
     $("[data-saved]", d).onclick = () => { dlgLocked = false; d.close(); then?.(); };
   });
 }
@@ -214,7 +278,7 @@ function showRecovery(code, then) {
 function requireRecovery() {
   openDialog(`
     <div class="p-5">
-      <h2 class="h2">🔑 Crea tu código de recuperación</h2>
+      <h2 class="h2">Crea tu código de recuperación</h2>
       <p class="muted">Si un día olvidas tu contraseña, lo vas a necesitar para recuperar tu cuenta. Toma unos segundos.</p>
       <button data-make class="btn-primary mt-4 w-full">Crear mi código</button>
     </div>`, (d) => {
@@ -239,20 +303,25 @@ function login(v) {
   if (loginMode === "recover") return recoverForm(v);
   const reg = loginMode === "register";
   v.innerHTML = `
-    <div class="mx-auto max-w-sm pt-6">
-      <h1 class="h1 text-center text-4xl">Falta con <span class="bg-gradient-to-b from-indigo-700 to-indigo-500 bg-clip-text text-transparent">cabeza</span></h1>
-      <p class="muted mt-1 text-center">Calcula cuántas clases puedes faltar y ponte de acuerdo con tus amigos.</p>
-      <div class="mt-6 grid grid-cols-2 rounded-full border border-fg/10 bg-surface p-1 text-sm font-medium text-fg">
-        <button data-mode="login" class="rounded-full py-2 ${reg ? "" : "bg-indigo-500 text-white"}">Entrar</button>
-        <button data-mode="register" class="rounded-full py-2 ${reg ? "bg-indigo-500 text-white" : ""}">Crear cuenta</button>
+    <div class="mx-auto grid max-w-4xl items-stretch gap-4 lg:grid-cols-[1.1fr_1fr]">
+      <section class="relative flex min-h-[178px] flex-col justify-center overflow-hidden rounded-panel bg-hero p-5 text-hero-fg sm:p-8">
+        <span class="absolute -bottom-10 -right-9 h-44 w-44 rounded-full border border-dashed border-art/80 lg:h-60 lg:w-60"></span>
+        <h1 class="relative max-w-[300px] font-display text-4xl font-bold leading-none tracking-[-.055em] lg:text-[55px]">Falta con <span class="text-art">cabeza</span></h1>
+        <p class="relative mt-3 max-w-xs text-sm">Calcula cuántas clases puedes faltar y ponte de acuerdo con tus amigos.</p>
+      </section>
+      <section class="card">
+      <div class="grid grid-cols-2 gap-1.5">
+        <button data-mode="login" class="${reg ? "btn" : "btn-primary"}">Entrar</button>
+        <button data-mode="register" class="${reg ? "btn-primary" : "btn"}">Crear cuenta</button>
       </div>
-      <form class="card mt-4 space-y-3">
+      <form class="mt-4 space-y-3">
         <label class="field">Usuario<input class="input" name="username" autocomplete="username" required autocapitalize="none"></label>
         ${reg ? `<label class="field">Nombre<input class="input" name="display_name" required maxlength="60"></label>` : ""}
         <label class="field">Contraseña<input class="input" name="password" type="password" autocomplete="${reg ? "new-password" : "current-password"}" required minlength="6"></label>
-        <button class="btn-primary w-full py-3">${reg ? "Crear cuenta" : "Entrar"}</button>
+        <button class="btn-primary w-full">${reg ? "Crear cuenta" : "Entrar"}</button>
       </form>
-      ${reg ? "" : `<button data-forgot class="mt-3 w-full text-center text-sm font-medium text-indigo-600">¿Olvidaste tu contraseña?</button>`}
+      ${reg ? "" : `<button data-forgot class="link mt-2 min-h-11 w-full text-center text-sm">¿Olvidaste tu contraseña?</button>`}
+      </section>
     </div>`;
   $$("[data-mode]", v).forEach((b) => (b.onclick = () => { loginMode = b.dataset.mode; login(v); }));
   const forgot = $("[data-forgot]", v);
@@ -281,18 +350,18 @@ function recoverForm(v) {
         <label class="field">Usuario<input class="input" name="username" autocomplete="username" required autocapitalize="none"></label>
         <label class="field">Código de recuperación<input class="input font-mono" name="code" required autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label>
         <label class="field">Contraseña nueva<input class="input" name="password" type="password" autocomplete="new-password" required minlength="6"></label>
-        <button class="btn-primary w-full py-3">Cambiar contraseña y entrar</button>
+        <button class="btn-primary w-full">Cambiar contraseña y entrar</button>
       </form>
       <div data-by-mail></div>
-      <button data-back class="mt-3 w-full text-center text-sm font-medium text-indigo-600">Volver a entrar</button>
-      <p class="mt-4 text-center text-xs text-slate-500">Sin el código ni un correo verificado no hay forma de comprobar que la cuenta es tuya: tendrás que crear una cuenta nueva.</p>
+      <button data-back class="mt-3 w-full text-center text-sm font-bold text-brand">Volver a entrar</button>
+      <p class="mt-4 text-center text-sm text-muted">Sin el código ni un correo verificado no hay forma de comprobar que la cuenta es tuya: tendrás que crear una cuenta nueva.</p>
     </div>`;
   $("[data-back]", v).onclick = () => { loginMode = "login"; login(v); };
   $("form", v).onsubmit = async (e) => {
     e.preventDefault();
     const { token: t, recovery_code } = await api("POST", "/auth/recover", formData(e.target));
     loginMode = "login";
-    toast("Contraseña cambiada ✓ Se cerraron tus otras sesiones");
+    toast("Contraseña cambiada. Se cerraron tus otras sesiones");
     enter(t, recovery_code);
   };
   // la opción del correo aparece cuando el servidor confirma que puede enviarlos (el formulario del código no espera por eso)
@@ -301,7 +370,7 @@ function recoverForm(v) {
     if (!mail) return;
     slot.innerHTML = `
       <form class="card mt-4 space-y-3">
-        <p class="text-sm font-medium">¿No tienes el código? Si confirmaste tu correo en Faltapp, te mandamos un enlace para cambiar la contraseña.</p>
+        <p class="text-sm font-bold">¿No tienes el código? Si confirmaste tu correo en Falven, te mandamos un enlace para cambiar la contraseña.</p>
         <label class="field">Usuario o correo<input class="input" name="login" required maxlength="254" autocapitalize="none"></label>
         <button class="btn w-full">Enviarme el enlace</button>
       </form>`;
@@ -320,9 +389,9 @@ async function verificar(v, tok) {
   if (r && ME) ME = { ...ME, email: r.email };
   v.innerHTML = `
     <div class="mx-auto max-w-sm pt-6 text-center">
-      <h1 class="h1">${r ? "✅ Correo confirmado" : "Ese enlace no sirve"}</h1>
+      <h1 class="h1">${r ? "Correo confirmado" : "Ese enlace no sirve"}</h1>
       <p class="muted mt-2">${r ? `Si olvidas tu contraseña, te mandamos a ${esc(r.email)} un enlace para cambiarla.` : "Puede que haya vencido. Pide otro desde tu perfil."}</p>
-      <a href="${token ? "#perfil" : "#login"}" class="btn-primary mt-4">${token ? "Ir a mi perfil" : "Entrar a Faltapp"}</a>
+      <a href="${token ? "#perfil" : "#login"}" class="btn-primary mt-4">${token ? "Ir a mi perfil" : "Entrar a Falven"}</a>
     </div>`;
 }
 
@@ -332,13 +401,13 @@ function restablecer(v, tok) {
       <h1 class="h1 text-center">Pon tu contraseña nueva</h1>
       <form class="card mt-4 space-y-3">
         <label class="field">Contraseña nueva<input class="input" name="password" type="password" autocomplete="new-password" required minlength="6"></label>
-        <button class="btn-primary w-full py-3">Guardar y entrar</button>
+        <button class="btn-primary w-full">Guardar y entrar</button>
       </form>
     </div>`;
   $("form", v).onsubmit = async (e) => {
     e.preventDefault();
     const { token: t } = await api("POST", "/auth/reset", { token: tok, ...formData(e.target) });
-    toast("Contraseña cambiada ✓ Se cerraron tus otras sesiones");
+    toast("Contraseña cambiada. Se cerraron tus otras sesiones");
     enter(t);
   };
 }
@@ -376,38 +445,35 @@ function gradeCalc(g) { // → nota final si ya rindió todo, o la nota que nece
 }
 // rojo: reprobado o no alcanza ni con 7,0; amarillo: necesita más de un 5,5 en lo que queda
 const riskOf = (r) => !r ? null : (r.final ?? 7) < r.meta || r.need > 7 ? "red" : r.need > 5.5 ? "yellow" : null;
-const gradeText = (r) => !r ? ""
-  : r.final != null ? `${r.final >= r.meta ? "✅" : "❌"} Nota final ${nota(r.final)}`
-  : r.need <= 1 ? `🎉 Ya tienes el ${nota(r.meta)} asegurado`
-  : r.need > 7 ? `😬 No alcanza: con 7,0 en todo llegarías a ${nota(r.max)}`
-  : `Necesitas ${nota(r.need)} en ${r.rest.length > 3 ? `lo que queda (${r.rest.length} evaluaciones)` : junto(r.rest)}`;
+const gradeText = (r) => !r ? "" // HTML: ícono y texto
+  : r.final != null ? `${icon(r.final >= r.meta ? "secured" : "failing", 19, "inline")} Nota final ${nota(r.final)}`
+  : r.need <= 1 ? `${icon("secured", 19, "inline")} Ya tienes el ${nota(r.meta)} asegurado`
+  : r.need > 7 ? `${icon("failing", 19, "inline")} No alcanza: con 7,0 en todo llegarías a ${nota(r.max)}`
+  : `${icon("notas", 19, "inline")} Necesitas ${nota(r.need)} en ${r.rest.length > 3 ? `lo que queda (${r.rest.length} evaluaciones)` : esc(junto(r.rest))}`;
 
 function openGrades(c) {
   const g = c.grades || { meta: 4, items: [{ name: "Certamen 1", weight: 30 }, { name: "Certamen 2", weight: 30 }, { name: "Examen", weight: 40 }] };
   const row = (i = {}) => `
-    <div data-row data-date="${i.date ?? ""}" data-kind="${i.kind ?? ""}" class="grid grid-cols-[1fr_3.25rem_3.25rem_1.75rem] items-center gap-2">
+    <div data-row data-date="${i.date ?? ""}" data-kind="${i.kind ?? ""}" class="grid grid-cols-[minmax(0,1fr)_4rem_4rem_2.75rem] items-center gap-2">
       <input class="input !mt-0" name="name" maxlength="80" placeholder="Evaluación" value="${esc(i.name ?? "")}" aria-label="Evaluación">
       <input class="input !mt-0 !px-1 text-center" name="weight" inputmode="decimal" placeholder="%" value="${i.weight != null ? pct(i.weight) : ""}" aria-label="Porcentaje de ${esc(i.name ?? "la evaluación")}">
       <input class="input !mt-0 !px-1 text-center" name="grade" inputmode="decimal" placeholder="—" value="${i.grade != null ? nota(i.grade) : ""}" aria-label="Nota de ${esc(i.name ?? "la evaluación")}">
-      <button type="button" data-del-row class="h-8 w-8 rounded-full" aria-label="Quitar evaluación">&#10005;</button>
+      <button type="button" data-del-row class="btn-icon text-bad" aria-label="Quitar evaluación">${icon("trash", 17)}</button>
     </div>`;
   const sh = g.shares, parte = { T: "Teoría", L: "Laboratorio" };
   const rows = sh ? ["T", "L", ""].map((k) => {
     const its = g.items.filter((i) => (i.kind || "") === k && (k || true));
-    return its.length ? `${k ? `<p class="mt-3 text-xs font-semibold text-slate-500">${parte[k]} · vale ${pct(sh[k] ?? 0)}%</p>` : ""}${its.map(row).join("")}` : "";
+    return its.length ? `${k ? `<p class="mt-3 text-sm font-bold text-muted">${parte[k]} · vale ${pct(sh[k] ?? 0)}%</p>` : ""}${its.map(row).join("")}` : "";
   }).join("") : g.items.map(row).join("");
   openDialog(`
-    <form data-grades-form class="p-5">
-      <div class="flex items-start justify-between gap-2">
-        <div><h2 class="h2">📝 Notas · ${esc(c.name)}</h2><p class="muted">Pon el % de cada evaluación y las notas que ya tienes. Deja vacía la nota de lo que falta.</p></div>
-        <button type="button" data-close class="btn h-9 w-9 shrink-0 !p-0" aria-label="Cerrar">&#10005;</button>
-      </div>
-      <div class="mt-4 grid grid-cols-[1fr_3.25rem_3.25rem_1.75rem] gap-2 px-1 text-xs font-medium text-slate-500"><span>Evaluación</span><span class="text-center">%</span><span class="text-center">Nota</span><span></span></div>
+    <form data-grades-form data-wide class="p-5">
+      ${dlgTitulo(`Notas · ${esc(c.name)}`, "Pon el % de cada evaluación y las notas que ya tienes. Deja vacía la nota de lo que falta.")}
+      <div class="mt-4 grid grid-cols-[minmax(0,1fr)_4rem_4rem_2.75rem] gap-2 px-1 text-sm font-bold text-muted"><span>Evaluación</span><span class="text-center">%</span><span class="text-center">Nota</span><span></span></div>
       <div data-rows class="mt-1 space-y-2">${rows}</div>
-      ${sh ? `<p class="mt-2 text-xs text-slate-500">El % de cada evaluación es dentro de su parte (como en Phoenix). Las que agregues a mano cuentan como % de la nota final.</p>` : ""}
-      <button type="button" data-add-row class="mt-2 text-sm font-medium text-indigo-600">+ Agregar evaluación</button>
+      ${sh ? `<p class="mt-2 text-sm text-muted">El % de cada evaluación es dentro de su parte (como en Phoenix). Las que agregues a mano cuentan como % de la nota final.</p>` : ""}
+      <button type="button" data-add-row class="btn mt-3">${icon("add", 16)}Agregar evaluación</button>
       <label class="field mt-3">Nota que quieres sacar<input name="meta" class="input" inputmode="decimal" value="${nota(g.meta)}"></label>
-      <div data-result class="mt-4 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900" aria-live="polite"></div>
+      <div data-result class="mt-4 rounded-control bg-soft p-3 text-sm" aria-live="polite"></div>
       <button class="btn-primary mt-4 w-full">Guardar</button>
     </form>`, (d) => {
     const f = $("[data-grades-form]", d);
@@ -426,7 +492,7 @@ function openGrades(c) {
       $("[data-result]", f).innerHTML = bad ? "Las notas van de 1,0 a 7,0."
         : over ? `Los porcentajes ${over[0] ? `de ${parte[over[0]].toLowerCase()} ` : ""}suman ${pct(over[1])}%: no pueden pasar de 100%.`
         : !r ? (x.items.length ? "Faltan los porcentajes de las evaluaciones (Phoenix aún no los publica): ponlos a mano si los sabes." : "Pon el porcentaje de cada evaluación.")
-        : `<p class="font-semibold">${gradeText(r)}</p>${r.prom != null && r.final == null ? `<p class="mt-1">Llevas un ${nota(r.prom)} en lo rendido.</p>` : ""}${Math.abs(r.total - 100) > 0.5 ? `<p class="mt-1 opacity-80">Con los % que hay suma ${pct(r.total)}% de la nota final (calculado sobre eso).</p>` : ""}`;
+        : `<p class="font-bold">${gradeText(r)}</p>${r.prom != null && r.final == null ? `<p class="mt-1">Llevas un ${nota(r.prom)} en lo rendido.</p>` : ""}${Math.abs(r.total - 100) > 0.5 ? `<p class="mt-1 opacity-80">Con los % que hay suma ${pct(r.total)}% de la nota final (calculado sobre eso).</p>` : ""}`;
     };
     const bindRows = () => $$("[data-del-row]", f).forEach((b) => (b.onclick = () => { b.closest("[data-row]").remove(); show(); }));
     $("[data-add-row]", f).onclick = () => { $("[data-rows]", f).insertAdjacentHTML("beforeend", row()); bindRows(); };
@@ -456,38 +522,36 @@ async function notas(v) {
   const now = calc.map(({ r }) => r?.final ?? r?.prom).filter((x) => x != null); // nota final o lo que lleva en lo rendido
   const avg = now.length && now.reduce((a, x) => a + x, 0) / now.length, risky = calc.filter(({ r }) => riskOf(r));
   v.innerHTML = `
-    <div class="flex items-end justify-between">
-      <div><h1 class="h1">Notas</h1><p class="muted">Cuánto necesitas en cada ramo para aprobar.</p></div>
-      <a href="#importar" class="text-sm font-medium text-indigo-600">Importar de Phoenix</a>
-    </div>
+    ${titulo("Notas", { kicker: esc(sem.name), desc: "Cuánto necesitas en cada ramo para aprobar.", tools: `<a href="#importar" class="btn">${icon("import", 17)}Importar de Phoenix</a>` })}
+    <div class="stack">
     ${now.length ? `
-      <section class="card mt-4">
-        <div class="flex items-baseline gap-2"><span data-promedio class="text-4xl font-bold ${avg < 4 ? "text-red-600" : ""}">${nota(avg)}</span><span class="text-sm text-slate-600">promedio del semestre</span></div>
-        <p class="text-xs text-slate-500">Promedio simple de ${now.length} ramo${now.length === 1 ? "" : "s"} con notas, con lo rendido hasta ahora.</p>
-        ${risky.length ? `<p class="mt-3 text-sm font-semibold">⚠️ En riesgo</p><ul data-riesgo class="mt-1 space-y-1 text-sm">${risky.map(({ g, r }) => `
-          <li><span class="font-medium">${esc(g.name)}</span> <span class="${riskOf(r) === "red" ? "text-red-600" : "text-yellow-600"}">· ${gradeText(r)}</span></li>`).join("")}</ul>`
-        : `<p class="mt-3 text-sm font-medium text-green-700">✅ Ningún ramo en riesgo</p>`}
+      <section class="rounded-panel bg-hero p-4 text-hero-fg lg:p-5">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span data-promedio class="font-display text-[52px] font-bold leading-none tabular-nums">${nota(avg)}</span>
+          <div><h2 class="font-display text-xl font-bold">Promedio del semestre</h2><p class="text-sm">Promedio simple de ${now.length} ramo${now.length === 1 ? "" : "s"} con notas, con lo rendido hasta ahora.</p></div>
+          <span class="flex items-center gap-1.5 rounded-control bg-hero-chip px-3 py-2 text-sm font-bold lg:ml-auto">${risky.length ? `${icon("limit")}${risky.length} ramo${risky.length === 1 ? "" : "s"} en riesgo` : `${icon("secured")}Ningún ramo en riesgo`}</span>
+        </div>
+        ${risky.length ? `<ul data-riesgo class="mt-3 space-y-1 border-t border-hero-fg/20 pt-3 text-sm">${risky.map(({ g, r }) => `<li><b>${esc(g.name)}</b> · ${gradeText(r)}</li>`).join("")}</ul>` : ""}
       </section>` : ""}
     ${next.length ? `
-      <section class="card mt-4"><h2 class="h2">Próximas evaluaciones</h2>
-        <ul class="mt-2 space-y-1 text-sm">${next.map((i) => `<li class="flex gap-3"><span class="w-28 shrink-0 font-medium">${longDate(i.date).split(" ")[0]} ${shortDate(i.date)}</span><span>${esc(i.name)} <span class="text-slate-500">· ${esc(i.g.name)}</span></span></li>`).join("")}</ul>
+      <section class="card"><h2 class="h2">Próximas evaluaciones</h2>
+        <ul class="mt-2 divide-y divide-line text-sm">${next.map((i) => `<li class="flex gap-3 py-2"><span class="w-28 shrink-0 font-bold text-brand">${longDate(i.date).split(" ")[0]} ${shortDate(i.date)}</span><span><b>${esc(i.name)}</b> <span class="text-muted">· ${esc(i.g.name)}</span></span></li>`).join("")}</ul>
       </section>` : ""}
-    <section class="mt-4 grid gap-3 sm:grid-cols-2">${gs.map((g) => {
+    <section class="split !gap-3">${gs.map((g) => {
       const r = gradeCalc(g.anchor.grades), list = items(g), risk = riskOf(r);
-      const tone = !r ? "text-slate-500" : risk === "red" ? "text-red-600" : risk === "yellow" ? "text-yellow-600" : "text-green-600";
+      const tone = !r ? "text-muted" : risk === "red" ? "text-bad" : risk === "yellow" ? "text-warn" : "text-brand";
       return `
       <article data-asignatura="${esc(g.name)}" class="card">
-        <div class="flex items-start justify-between gap-2"><h3 class="font-semibold leading-tight">${esc(g.name)}</h3>
-          <span class="shrink-0 text-xs text-slate-500">${g.courses.map((c) => (c.kind === "L" ? "Lab" : "Teoría")).join(" + ")}</span></div>
-        ${g.anchor.grades?.shares ? `<p class="text-xs text-slate-500">Teoría ${pct(g.anchor.grades.shares.T ?? 0)}% · Lab ${pct(g.anchor.grades.shares.L ?? 0)}%</p>` : ""}
-        <p class="mt-2 font-semibold ${tone}">${gradeText(r) || (list.length ? "Faltan los % de las evaluaciones" : "Aún sin evaluaciones")}</p>
-        ${r?.prom != null && r.final == null ? `<p class="text-xs text-slate-500">Llevas un ${nota(r.prom)} en lo rendido</p>` : ""}
-        ${list.length ? `<ul class="mt-3 space-y-1 text-sm">${list.map((i) => `
-          <li class="flex items-baseline gap-2"><span class="flex-1">${i.date ? `<span class="text-slate-500">${shortDate(i.date)}</span> ` : ""}${esc(i.name)}${i.kind && g.anchor.grades?.shares ? ` <span class="text-xs text-slate-500">${i.kind === "L" ? "Lab" : "Teo"}</span>` : ""}</span>
-            <span class="text-xs text-slate-500">${pct(i.weight)}%</span><span class="w-8 text-right font-semibold">${i.grade != null ? nota(i.grade) : "—"}</span></li>`).join("")}</ul>` : ""}
-        <button data-edit-grades="${g.anchor.id}" class="btn mt-3">${list.length ? "Editar" : "Anotar evaluaciones"}</button>
+        <h2 class="h2">${esc(g.name)}</h2>
+        <p class="muted mt-1">${g.anchor.grades?.shares ? `Teoría ${pct(g.anchor.grades.shares.T ?? 0)}% · Lab ${pct(g.anchor.grades.shares.L ?? 0)}%` : g.courses.map((c) => (c.kind === "L" ? "Lab" : "Teoría")).join(" + ")}</p>
+        <p class="mt-2 text-sm font-extrabold ${tone}">${gradeText(r) || (list.length ? "Faltan los % de las evaluaciones" : "Aún sin evaluaciones")}</p>
+        ${r?.prom != null && r.final == null ? `<p class="muted">Llevas un ${nota(r.prom)} en lo rendido</p>` : ""}
+        ${list.length ? `<ul class="mt-2 divide-y divide-line text-sm">${list.map((i) => `
+          <li class="flex items-baseline gap-2 py-2"><span class="flex-1">${i.date ? `<span class="text-muted">${shortDate(i.date)}</span> ` : ""}${esc(i.name)}${i.kind && g.anchor.grades?.shares ? ` <span class="text-muted">${i.kind === "L" ? "Lab" : "Teoría"}</span>` : ""}</span>
+            <span class="text-muted">${pct(i.weight)}%</span><span class="w-8 text-right font-extrabold">${i.grade != null ? nota(i.grade) : "—"}</span></li>`).join("")}</ul>` : ""}
+        <button data-edit-grades="${g.anchor.id}" class="btn mt-3">${icon("edit", 17)}${list.length ? "Editar" : "Anotar evaluaciones"}</button>
       </article>`;
-    }).join("")}</section>`;
+    }).join("")}</section></div>`;
   $$("[data-edit-grades]", v).forEach((b) => (b.onclick = () => openGrades(gs.map((g) => g.anchor).find((c) => c.id === Number(b.dataset.editGrades)))));
 }
 
@@ -502,32 +566,53 @@ function phoenixItems(rows) {
 // antes de marcar una falta: cómo queda el ramo con una más
 const ifSkip = (c, past) => {
   const n = c.quedan - 1;
-  const tone = n < 0 ? "text-red-600" : n === 0 ? "text-yellow-600" : "text-slate-500";
+  const tone = n < 0 ? "text-bad" : n === 0 ? "text-warn" : "text-muted";
   const text = n < 0 ? "repruebas por asistencia" : n === 0 ? "quedas sin margen" : `te quedan ${n} falta${n > 1 ? "s" : ""}`;
-  return `<span data-if-skip class="block text-xs ${tone}">Si ${past ? "faltaste" : "faltas"}, ${text}</span>`;
+  return `<span data-if-skip class="block text-sm ${tone}">Si ${past ? "faltaste" : "faltas"}, ${text}</span>`;
 };
 // para el «Deshacer» de un aviso: deja las faltas de ese día como estaban
 const undoAbsences = (method, body) => async () => { await api(method, "/absences", body); render(); };
 
+const abiertos = new Set(); // ramos con el detalle desplegado: siguen así al refrescar la pantalla
 function courseCard(c) {
-  const tone = c.quedan < 0 ? "text-red-600" : c.quedan === 0 ? "text-yellow-600" : "text-green-600";
-  const msg = c.quedan < 0 ? "Reprobado por asistencia" : c.quedan === 0 ? "Sin margen: no faltes más" : c.quedan === 1 ? "falta disponible" : "faltas disponibles";
+  // mismos cortes que el calendario: con 1 falta el próximo día queda «justo en el límite»; con 0, ya no puede
+  const col = COLOR[c.quedan > 1 ? "verde" : c.quedan === 1 ? "amarillo" : "rojo"];
   const just = c.justificadas ?? 0, pct = (n) => `${Math.round((100 * n) / c.dictadas)}%`; // ??: copia guardada de antes
   return `
-    <article data-course="${c.id}" class="card">
-      <div class="flex items-start justify-between gap-2">
-        <h3 class="font-semibold leading-tight">${esc(c.name)}</h3>
-        <span class="shrink-0 rounded-full ${c.kind === "L" ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-800"} px-2 py-0.5 text-xs font-medium">${c.kind === "L" ? "Lab" : "Teoría"} · ${c.min_pct}%</span>
-      </div>
-      <div class="mt-2 flex items-baseline gap-2"><span data-quedan class="text-4xl font-bold ${tone}">${c.quedan}</span><span class="text-sm text-slate-600">${msg}</span></div>
-      <p class="mt-1 text-xs text-slate-500">Van ${c.dictadas} de ${c.total} clases · mínimo ${c.minimo} · faltaste ${c.reales}${c.planeadas ? ` · planeas ${c.planeadas}` : ""}</p>
-      ${c.dictadas ? `<p data-pct class="mt-1 text-xs text-slate-500">Asistencia <b class="text-green-600">${pct(c.dictadas - c.reales - just)}</b> · Justificado <b>${pct(just)}</b> · Inasistencia <b class="text-red-600">${pct(c.reales)}</b></p>` : ""}
-      ${c.faltar_todo ? `<p class="mt-2 rounded-lg bg-green-50 px-2 py-1 text-xs font-medium text-green-700">🎉 Ya puedes faltar a todas las que quedan (${c.restantes - c.planeadas})</p>` : ""}
-      ${c.makeups.map((m) => `<p class="mt-2 flex items-center gap-2 text-xs text-slate-500"><span class="flex-1">🔁 Clase del ${shortDate(m.original)} recuperada el ${longDate(m.date).toLowerCase()}</span><button data-unmakeup="${m.id}" class="h-7 w-7 shrink-0 rounded-full" aria-label="Quitar recuperación del ${shortDate(m.date)}">&#10005;</button></p>`).join("")}
-      ${c.justified?.length ? `<p class="mt-2 text-xs text-slate-500">✅ Justificadas: ${c.justified.map(shortDate).join(", ")}</p>` : ""}
-      ${c.ir_seguido ? `<p class="mt-2 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">💪 Ve a ${c.ir_seguido.clases === 1 ? "la próxima clase" : `las próximas ${c.ir_seguido.clases} clases`} (hasta el ${shortDate(c.ir_seguido.hasta)}) y después puedes faltar a ${c.ir_seguido.luego === 1 ? "la que queda" : `las ${c.ir_seguido.luego} que quedan`}</p>` : ""}
+    <article data-course="${c.id}" class="overflow-hidden rounded-panel border bg-surface ${c.quedan > 1 ? "border-line" : c.quedan === 1 ? "border-warn/45" : "border-bad/50"}">
+      <details class="group/ramo" data-detalle="${c.id}" ${abiertos.has(c.id) ? "open" : ""}>
+        <summary class="grid min-h-[86px] grid-cols-[64px_minmax(0,1fr)_16px] items-center gap-2.5 rounded-panel px-2.5 py-2 hover:bg-soft focus-visible:-outline-offset-2 lg:gap-3 lg:px-3">
+          <span data-quedan class="grid h-16 place-items-center rounded-control font-display text-[44px] font-bold leading-none tracking-[-.055em] tabular-nums ${col.soft}">${c.quedan}</span>
+          <span class="min-w-0">
+            <span class="block text-[15px] font-extrabold leading-tight">${esc(c.name)}</span>
+            <span class="mt-0.5 block text-sm leading-tight text-muted">${c.kind === "L" ? "Lab" : "Teoría"} · ${c.min_pct}%</span>
+            <span class="chip mt-1 ${col.soft}">${icon(col.icon, 15)}${c.quedan < 0 ? "Reprobado por asistencia" : col.label}</span>
+          </span>
+          ${icon("down", 16, "text-muted group-open/ramo:rotate-180")}
+        </summary>
+        <div class="space-y-1 border-t border-line px-4 py-3 text-sm text-muted">
+          <p>Van ${c.dictadas} de ${c.total} clases · mínimo ${c.minimo} · faltaste ${c.reales}${c.planeadas ? ` · planeas ${c.planeadas}` : ""}</p>
+          ${c.dictadas ? `<p data-pct>Asistencia <b>${pct(c.dictadas - c.reales - just)}</b> · Justificado <b>${pct(just)}</b> · Inasistencia <b>${pct(c.reales)}</b></p>` : ""}
+          ${c.makeups.map((m) => `<p class="flex items-center gap-2">${icon("makeup", 16)}<span class="flex-1">Clase del ${shortDate(m.original)} recuperada el ${longDate(m.date).toLowerCase()}</span><button data-unmakeup="${m.id}" class="btn-icon" aria-label="Quitar recuperación del ${shortDate(m.date)}">${icon("close", 16)}</button></p>`).join("")}
+          ${c.justified?.length ? `<p class="flex gap-1.5">${icon("justified", 16, "mt-0.5 text-brand")}<span>Justificadas: ${c.justified.map(shortDate).join(", ")}</span></p>` : ""}
+        </div>
+      </details>
+      ${c.faltar_todo ? `<p class="flex gap-1.5 border-t border-line bg-good-soft px-3 py-2 text-sm font-bold text-good">${icon("secured", 17, "mt-0.5")}<span>Ya puedes faltar a todas las que quedan (${c.restantes - c.planeadas})</span></p>` : ""}
+      ${c.ir_seguido ? `<p class="flex gap-1.5 border-t border-line px-3 py-2 text-sm text-muted">${icon("streak", 17, "mt-0.5 text-brand")}<span>Ve a ${c.ir_seguido.clases === 1 ? "la próxima clase" : `las próximas ${c.ir_seguido.clases} clases`} (hasta el ${shortDate(c.ir_seguido.hasta)}) y después puedes faltar a ${c.ir_seguido.luego === 1 ? "la que queda" : `las ${c.ir_seguido.luego} que quedan`}</span></p>` : ""}
     </article>`;
 }
+
+// boletos del cuadro «Días completos que aún puedes faltar»
+const BOLETOS = `<svg aria-hidden="true" class="h-auto w-full" viewBox="0 0 265 171" fill="none">
+  <path d="M22 124c-16-25 34-63 96-79 63-16 119-10 127 13 10 28-37 61-103 81-56 17-112 11-120-15Z" stroke="currentColor" stroke-opacity=".64" stroke-dasharray="3 5"/>
+  <path d="M218 98v20m-10-10h20m-186-65v14m-7-7h14m144 84v12m-6-6h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  <g transform="translate(66 35) rotate(-14 72 48)" class="stroke-ticket-ink"><rect y="5" width="133" height="89" rx="11" class="fill-ticket-back" stroke-width="2"/><path d="M14 27h105M15 68h31m53 0h19" stroke-width="1.5" stroke-linecap="round"/></g>
+  <g transform="translate(83 31) rotate(12 65 48)" class="stroke-ticket-ink">
+    <path d="M12 3h109a11 11 0 0 1 11 11v22a11 11 0 0 0 0 22v22a11 11 0 0 1-11 11H12A11 11 0 0 1 1 80V58a11 11 0 0 0 0-22V14A11 11 0 0 1 12 3Z" class="fill-ticket-front" stroke-width="2"/>
+    <path d="M38 12v70" stroke-dasharray="2 4" stroke-linecap="round"/><circle cx="83" cy="46" r="22" class="fill-ticket-stamp" stroke-width="1.5"/>
+    <path d="m72 46 8 8 14-16M17 21h9m-9 7h9m-9 38h9m-9 7h9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g><circle cx="49" cy="128" r="3" fill="currentColor"/><circle cx="222" cy="45" r="3" fill="currentColor"/>
+</svg>`;
 
 async function inicio(v) {
   const sem = await activeSemester();
@@ -551,16 +636,16 @@ async function inicio(v) {
     const key = `tope-${a.id}-${b.id}`, goA = !pending(b) && pending(a) > 0, goB = !pending(a) && pending(b) > 0;
     const turno = !goA && !goB && store.get(key) === "turno", calm = goA || goB || turno;
     const opt = (go, skip, on) => `
-      <button data-tope-go="${go.id}" data-tope-skip="${skip.id}" data-switch="${pending(go) ? "" : 1}" aria-pressed="${on}" class="rounded-xl border p-3 text-left ${on ? "border-indigo-500 bg-indigo-500 text-white" : "border-fg/10 bg-surface text-fg"}">
-        <span class="block font-medium">Voy a ${esc(go.c.name)}</span><span class="block text-xs opacity-80">${after(skip)}</span></button>`;
+      <button data-tope-go="${go.id}" data-tope-skip="${skip.id}" data-switch="${pending(go) ? "" : 1}" aria-pressed="${on}" class="rounded-control border p-3 text-left text-sm ${on ? "border-brand bg-brand text-on-brand" : "border-line bg-surface text-fg hover:bg-soft"}">
+        <span class="block font-extrabold">Voy a ${esc(go.c.name)}</span><span class="block">${after(skip)}</span></button>`;
     return `
-      <section data-tope class="mt-4 rounded-2xl p-4 ${calm ? "border border-fg/10 bg-surface" : "border border-amber-500/30 bg-amber-50 text-amber-900"}">
-        <h2 class="font-semibold">⚠️ Tope de horario · ${DAYS[a.weekday]} ${[a.start_time, b.start_time].sort()[0]}</h2>
+      <section data-tope class="rounded-panel border p-4 lg:p-5 ${calm ? "border-line bg-surface" : "border-warn/45 bg-warn-soft text-warn"}">
+        <h2 class="flex items-center gap-2 font-display text-xl font-bold">${icon("limit", 21)}Tope de horario · ${DAYS[a.weekday]} ${[a.start_time, b.start_time].sort()[0]}</h2>
         <p class="mt-1 text-sm">${goA || goB ? `Vas a ${esc((goA ? a : b).c.name)}; ${esc((goA ? b : a).c.name)} cuenta como falta en ese bloque.`
           : turno ? "Te turnas: cada semana marca en «¿Fuiste a clases?» a cuál faltaste."
           : `${esc(a.c.name)} y ${esc(b.c.name)} son a la misma hora. ¿A cuál vas? El otro queda como falta en ese bloque desde hoy.`}</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${opt(a, b, goA)}${opt(b, a, goB)}</div>
-        ${calm ? "" : `<button data-tope-turno="${key}" class="mt-2 text-sm font-medium underline">Me turno entre los dos</button>`}
+        ${calm ? "" : `<button data-tope-turno="${key}" class="mt-1 min-h-11 text-sm font-bold underline">Me turno entre los dos</button>`}
       </section>`;
   };
   const topes = clashes(s.courses).filter(([a]) => ahead(a).length).sort(([a], [b]) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
@@ -571,78 +656,86 @@ async function inicio(v) {
     .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))
     .map((e) => { const g = gs.find((g) => g.courses.some((c) => c.id === e.course_id)); return { e, g, r: g && gradeCalc(g.anchor.grades) }; });
   const needText = (r) => !r || r.final != null ? "" : r.need > 7 ? "No alcanza ni con 7,0" : r.need <= 1 ? `Ya tienes el ${nota(r.meta)} asegurado` : `Necesitas ${nota(r.need)} en lo que queda`;
+  const aviso = (attr, ic, title, text, action, off) => `
+    <section ${attr} class="flex flex-wrap items-center gap-2.5 rounded-panel border border-line bg-soft px-3 py-2.5 sm:px-4">
+      ${icon(ic, 22, "text-brand")}<div class="min-w-[170px] flex-1 text-sm"><p class="font-extrabold">${title}</p><p class="text-muted">${text}</p></div>
+      ${action}<button ${off} class="grid h-11 w-11 place-items-center rounded-control hover:bg-surface" aria-label="Cerrar aviso">${icon("close", 19)}</button>
+    </section>`;
+  const orden = [...s.courses].sort((a, b) => a.quedan - b.quedan); // primero los ramos con menos margen
   v.innerHTML = `
-    <div class="flex items-end justify-between">
-      <div><p class="muted">Semestre</p><h1 class="h1">${esc(sem.name)}</h1></div>
-      <div class="flex flex-col items-end gap-1 text-sm font-medium text-indigo-600"><a href="#importar">Importar de Phoenix</a><a href="#semestre">Fechas y feriados</a></div>
-    </div>
-    ${pushBanner ? `
-      <section class="mt-4 flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-amber-900">
-        <span class="text-2xl" aria-hidden="true">🔔</span>
-        <div class="flex-1"><p class="font-semibold">Activa las notificaciones</p>
-          <p class="text-sm">Te avisamos de pruebas, de cuando te quedan pocas faltas y de tus amigos.</p>
-          ${pstate === "ios" ? `<a href="#perfil" class="btn mt-2">Cómo activarlas en iPhone</a>` : `<button data-push-on class="btn-primary mt-2">Activar</button>`}</div>
-        <button data-push-dismiss class="h-8 w-8 shrink-0 text-amber-700" aria-label="Cerrar aviso">&#10005;</button>
-      </section>` : ""}
-    ${careerBanner ? `
-      <section data-career-banner class="mt-4 flex items-start gap-3 rounded-2xl bg-indigo-50 p-4 text-indigo-900">
-        <span class="text-2xl" aria-hidden="true">🎓</span>
-        <div class="flex-1"><p class="font-semibold">Encuentra a tus compañeros de carrera</p>
-          <p class="text-sm">Importa desde Phoenix y te recomendamos gente de tu misma carrera.</p>
-          <a href="#importar" class="btn-primary mt-2">Importar de Phoenix</a></div>
-        <button data-career-dismiss class="h-8 w-8 shrink-0 text-indigo-700" aria-label="Cerrar aviso">&#10005;</button>
-      </section>` : ""}
-    ${topes.map(tope).join("")}
-    ${pruebas.length ? `
-      <section data-pruebas class="card mt-4">
-        <div class="flex items-baseline justify-between"><h2 class="h2">📝 Pruebas esta semana</h2><a href="#agenda" class="text-sm font-medium text-indigo-600">Agenda</a></div>
-        <ul class="mt-2 space-y-2 text-sm">${pruebas.map(({ e, g, r }) => `
-          <li><span class="font-medium">${e.date === today() ? "Hoy" : e.date === tomorrow ? "Mañana" : longDate(e.date)}${e.time ? ` ${e.time}` : ""}</span> · ${esc(e.title)}${g ? ` <span class="text-slate-500">· ${esc(g.name)}</span>` : ""}
-            ${needText(r) ? `<span class="block text-xs font-medium ${riskOf(r) === "red" ? "text-red-600" : riskOf(r) === "yellow" ? "text-yellow-600" : "text-green-600"}">${needText(r)}</span>` : ""}</li>`).join("")}</ul>
-      </section>` : ""}
-    ${s.days.total ? `
-      <section data-progress class="card mt-4">
-        <h2 class="h2">Llevas ${s.days.done} de ${s.days.total} días de clases</h2>
-        <div class="mt-2 h-2 overflow-hidden rounded-full bg-fg/10"><div class="h-2 rounded-full bg-gradient-to-r from-indigo-500 to-indigo-700" style="width:${Math.round((100 * s.days.done) / s.days.total)}%"></div></div>
-        <p class="mt-1 text-xs text-slate-500">${s.days.total - s.days.done ? `Quedan ${s.days.total - s.days.done} días de clases` : "Se terminaron las clases del semestre"}</p>
-      </section>` : ""}
-    ${s.ir_seguido ? `
-      <section data-ir class="mt-4 rounded-2xl bg-indigo-50 p-4 text-indigo-900">
-        <p class="font-semibold">💪 Si vas seguido ${s.ir_seguido.dias === 1 ? "el próximo día de clases" : `los próximos ${s.ir_seguido.dias} días de clases`} (hasta el ${longDate(s.ir_seguido.hasta).toLowerCase()}), después puedes faltar a todo lo que queda del semestre.</p>
-      </section>` : ""}
+    <header class="mb-4 flex items-end justify-between gap-2 border-b border-line pb-3 lg:mb-5">
+      <div class="min-w-0"><p class="mb-1 flex items-center gap-2 text-sm font-extrabold text-brand"><span class="h-2 w-2 shrink-0 rounded-full bg-accent"></span>Semestre · ${esc(sem.name)}</p><h1 class="font-display text-[26px] font-bold leading-none tracking-[-.05em] lg:text-[32px]">Inicio</h1></div>
+      <div class="flex shrink-0 gap-1.5 sm:gap-2">${[["importar", "Importar de Phoenix", "Phoenix", "import"], ["semestre", "Fechas y feriados", "Feriados", "agenda"]].map(([to, label, short, ic]) => `
+        <a href="#${to}" aria-label="${label}" class="btn !px-2 sm:!px-3.5">${icon(ic, 18, "text-brand")}<span class="hidden min-[380px]:inline sm:hidden">${short}</span><span class="hidden sm:inline">${label}</span></a>`).join("")}</div>
+    </header>
+    <div class="stack">
+    ${topes.length ? `<div class="grid items-start gap-3 xl:grid-cols-2">${topes.map(tope).join("")}</div>` : ""}
     ${s.courses.length && s.courses.every((c) => c.faltar_todo) ? `
-      <section class="mt-4 rounded-2xl bg-green-600 p-4 text-white">
-        <p class="font-semibold">🎉 Ya puedes faltar a todo lo que queda del semestre</p>
-        <p class="mt-1 text-sm opacity-90">Por asistencia ya cumples en todos tus ramos. Ojo con las pruebas: revisa tu <a href="#agenda" class="underline">Agenda</a>.</p>
+      <section class="flex gap-3 rounded-panel bg-good-soft p-4 text-good lg:p-5">${icon("secured", 24)}
+        <div><p class="font-extrabold">Ya puedes faltar a todo lo que queda del semestre</p>
+        <p class="mt-1 text-sm">Por asistencia ya cumples en todos tus ramos. Ojo con las pruebas: revisa tu <a href="#agenda" class="font-bold underline">Agenda</a>.</p></div>
       </section>` : ""}
-    ${s.courses.length && recent.length ? `
-      <section class="card mt-4">
-        <h2 class="h2">¿Fuiste a clases?</h2>
-        <p class="muted">Toca la clase a la que faltaste.</p>${recent.map((d) => {
-          const marked = new Set(s.absences.filter((a) => a.date === d).map((a) => a.slot_id));
-          return `
-        <h3 class="mt-3 text-sm font-semibold text-slate-600">${dayLabel(d)}</h3>
-        <ul class="mt-1 space-y-2">${slotsOn(s.courses, d).map((x) => `
-          <li><button data-quick="${d}" data-slot-id="${x.id}" aria-pressed="${marked.has(x.id)}" class="flex w-full items-center gap-3 rounded-xl border p-3 text-left ${marked.has(x.id) ? "border-indigo-500 bg-indigo-500 text-white" : "border-fg/10 bg-surface"}">
-            <span class="flex-1"><span class="font-medium">${esc(x.c.name)}</span> <span class="text-xs opacity-70">${x.c.kind === "L" ? "Lab" : "Teoría"} · ${x.start_time.slice(0, 5)}</span>${marked.has(x.id) ? "" : ifSkip(x.c, d < today())}</span>
-            <span class="text-sm font-semibold">${marked.has(x.id) ? "Faltaste · deshacer" : "Falté"}</span></button></li>`).join("")}
-        </ul>`;
-        }).join("")}
+    ${pruebas.length ? `
+      <section data-pruebas class="card">
+        <div class="flex items-center justify-between gap-2"><h2 class="h3">${icon("exam", 22, "text-brand")}Pruebas esta semana</h2><a href="#agenda" class="link text-sm">Agenda</a></div>
+        <ul class="mt-2 divide-y divide-line text-sm">${pruebas.map(({ e, g, r }) => `
+          <li class="py-2"><span class="font-extrabold">${e.date === today() ? "Hoy" : e.date === tomorrow ? "Mañana" : longDate(e.date)}${e.time ? ` ${e.time}` : ""}</span> · ${esc(e.title)}${g ? ` <span class="text-muted">· ${esc(g.name)}</span>` : ""}
+            ${needText(r) ? `<span class="block font-bold ${riskOf(r) === "red" ? "text-bad" : riskOf(r) === "yellow" ? "text-warn" : "text-brand"}">${needText(r)}</span>` : ""}</li>`).join("")}</ul>
       </section>` : ""}
-    ${s.courses.length ? `
-      <section class="card mt-4">
-        <h2 class="h2">Días completos que aún puedes faltar</h2>
-        <div class="mt-3 grid ${["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-5", "grid-cols-6"][Math.min(wd.length, 6) - 1]} gap-2">${wd.map(([w, n]) => `
-          <div class="rounded-xl ${n > 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"} py-2 text-center" title="Puedes faltar ${n} ${DAYS[w].toLowerCase()} más">
-            <div class="text-xs font-medium">${SHORT[w]}</div><div class="text-2xl font-bold">${n}</div></div>`).join("")}
-        </div>
-      </section>` : `
-      <section class="card mt-4 text-center">
-        <p class="font-medium">Aún no cargas tu horario.</p>
-        <a href="#horario" class="btn-primary mt-3">Cargar horario</a>
-      </section>`}
-    <section class="card mt-4"><div id="cal"></div>${legend(undefined, true)}</section>
-    <section class="mt-4 grid gap-3 sm:grid-cols-2">${s.courses.map(courseCard).join("")}</section>`;
+    <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,.53fr)] lg:gap-6">
+      <div class="stack">
+        ${s.courses.length ? `
+        <section>
+          <div class="mb-3 flex items-end justify-between gap-2">
+            <div><p class="mb-1 text-sm font-extrabold text-brand">Tus ramos</p><h2 class="font-display text-[32px] font-bold leading-none tracking-[-.048em] xl:text-[40px]">Faltas disponibles</h2></div>
+            <span class="shrink-0 rounded-control border border-line bg-surface px-2 py-1 text-sm font-bold text-muted">${s.courses.length} ramo${s.courses.length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="grid items-start gap-2 xl:grid-cols-2">${orden.map(courseCard).join("")}</div>
+        </section>
+        <section class="relative isolate overflow-hidden rounded-panel bg-hero p-4 text-hero-fg lg:px-5">
+          <div class="pointer-events-none absolute right-0 top-0 -z-10 w-[29%] max-w-[180px] text-art lg:right-3 lg:w-[32%]">${BOLETOS}</div>
+          <h2 class="max-w-[69%] font-display text-lg font-bold leading-tight lg:text-xl">Días completos que aún puedes faltar</h2>
+          <div class="mt-3 grid gap-1.5 ${wd.length > 5 ? "grid-cols-6" : "grid-cols-5"} sm:max-w-[66%]">${wd.map(([w, n]) => `
+            <div class="flex flex-wrap items-center justify-center gap-x-1.5 rounded-control bg-hero-chip py-1.5 text-sm font-bold" title="Puedes faltar ${n} ${DAYS[w].toLowerCase()} más"><span>${SHORT[w]}</span><strong class="tabular-nums">${n}</strong></div>`).join("")}
+          </div>
+        </section>` : `
+        <section class="card text-center">
+          <p class="font-bold">Aún no cargas tu horario.</p>
+          <a href="#horario" class="btn-primary mt-3">Cargar horario</a>
+        </section>`}
+        ${s.days.total ? `
+        <section data-progress class="card !py-3.5">
+          <h2 class="flex items-center justify-between gap-2 text-sm font-extrabold"><span>Llevas ${s.days.done} de ${s.days.total} días de clases</span><span class="tabular-nums text-brand">${Math.round((100 * s.days.done) / s.days.total)}%</span></h2>
+          <div class="my-2 h-1.5 overflow-hidden rounded-full bg-soft"><div class="h-full rounded-full bg-accent" style="width:${Math.round((100 * s.days.done) / s.days.total)}%"></div></div>
+          <p class="text-sm text-muted">${s.days.total - s.days.done ? `Quedan ${s.days.total - s.days.done} días de clases` : "Se terminaron las clases del semestre"}</p>
+        </section>` : ""}
+        ${s.ir_seguido ? `
+        <section data-ir class="flex gap-2.5 rounded-panel border border-line bg-soft p-4 text-sm font-bold">${icon("streak", 22, "text-brand")}
+          <p>Si vas seguido ${s.ir_seguido.dias === 1 ? "el próximo día de clases" : `los próximos ${s.ir_seguido.dias} días de clases`} (hasta el ${longDate(s.ir_seguido.hasta).toLowerCase()}), después puedes faltar a todo lo que queda del semestre.</p>
+        </section>` : ""}
+      </div>
+      <div class="stack">
+        <section class="card !px-3 sm:!px-4 lg:!px-5"><h2 class="h2 mb-2 flex items-center gap-2">${icon("agenda", 22, "text-brand")}Calendario</h2><div id="cal"></div>${legend(undefined, true)}</section>
+        ${s.courses.length && recent.length ? `
+        <section class="card">
+          <h2 class="h2 flex items-center gap-2">${icon("check", 22, "text-brand")}¿Fuiste a clases?</h2>
+          <p class="muted mt-1.5">Toca la clase a la que faltaste.</p>${recent.map((d) => {
+            const marked = new Set(s.absences.filter((a) => a.date === d).map((a) => a.slot_id));
+            return `
+          <h3 class="mt-3 text-sm font-extrabold text-brand">${dayLabel(d)}</h3>
+          <ul class="mt-1.5 space-y-1.5">${slotsOn(s.courses, d).map((x) => `
+            <li><button data-quick="${d}" data-slot-id="${x.id}" data-ramo-nombre="${esc(x.c.name)}" aria-pressed="${marked.has(x.id)}" class="flex min-h-14 w-full items-center justify-between gap-2 rounded-control border border-line px-2.5 py-1.5 text-left text-sm hover:bg-soft ${marked.has(x.id) ? "bg-soft" : ""}">
+              <span class="min-w-0"><span class="block font-extrabold">${esc(x.c.name)}</span><span class="block text-muted">${x.c.kind === "L" ? "Lab" : "Teoría"} · ${x.start_time.slice(0, 5)}</span>${marked.has(x.id) ? "" : ifSkip(x.c, d < today())}</span>
+              <span class="flex shrink-0 items-center gap-1 font-extrabold text-brand">${marked.has(x.id) ? `${icon("undo", 15)}Faltaste · deshacer` : "Falté"}</span></button></li>`).join("")}
+          </ul>`;
+          }).join("")}
+        </section>` : ""}
+      </div>
+    </div>
+    ${pushBanner ? aviso("", "bell", "Activa las notificaciones", "Te avisamos de pruebas, de cuando te quedan pocas faltas y de tus amigos.", pstate === "ios" ? `<a href="#perfil" class="btn">Cómo activarlas en iPhone</a>` : `<button data-push-on class="btn">Activar</button>`, "data-push-dismiss") : ""}
+    ${careerBanner ? aviso("data-career-banner", "career", "Encuentra a tus compañeros de carrera", "Importa desde Phoenix y te recomendamos gente de tu misma carrera.", `<a href="#importar" class="btn">Importar</a>`, "data-career-dismiss") : ""}
+    </div>`;
+  $$("[data-detalle]", v).forEach((d) => (d.ontoggle = () => abiertos[d.open ? "add" : "delete"](Number(d.dataset.detalle))));
   const tests = new Set(s.events.filter((e) => e.kind === "prueba").map((e) => e.date));
   bindPush(v);
   const dismiss = $("[data-push-dismiss]", v);
@@ -652,8 +745,8 @@ async function inicio(v) {
   $$("[data-quick]", v).forEach((b) => (b.onclick = async () => {
     const on = b.getAttribute("aria-pressed") !== "true", body = { date: b.dataset.quick, slot_ids: [Number(b.dataset.slotId)] };
     const r = await api(on ? "POST" : "DELETE", "/absences", body);
-    r?.warnings?.forEach((m) => toast("⚠ " + m));
-    if (on) toast(`Falta marcada en ${$(".font-medium", b).textContent}`, false, undoAbsences("DELETE", body));
+    r?.warnings?.forEach((m) => toast(m, "aviso"));
+    if (on) toast(`Falta marcada en ${b.dataset.ramoNombre}`, false, undoAbsences("DELETE", body));
     render();
   }));
   $$("[data-tope-go]", v).forEach((b) => (b.onclick = async () => {
@@ -675,36 +768,33 @@ function openDay(s, day) {
   const past = day < today();
   openDialog(`
     <div class="p-5">
-      <div class="flex items-start justify-between">
-        <div><h2 class="h2">${longDate(day)}</h2><p class="muted">${COLOR[s.calendar[day]].label}${past || !slots.length ? "" : " · futura: queda como falta planeada"}</p></div>
-        <button data-close class="btn h-9 w-9 !p-0" aria-label="Cerrar">&#10005;</button>
-      </div>
-      ${events.map((e) => `<div class="mt-3 rounded-xl ${e.kind === "prueba" ? "bg-red-50 text-red-800" : "bg-sky-50 text-sky-800"} px-3 py-2 text-sm"><b>${KINDS[e.kind]}${e.course_id ? ` · ${esc(s.courses.find((c) => c.id === e.course_id)?.name ?? "")}` : ""}</b> · ${esc(e.title)}${e.time ? ` · ${e.time}` : ""}</div>`).join("")}
-      ${justified.map((c) => `<div class="mt-3 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-700"><b>Ausencia justificada</b> · ${esc(c.name)}</div>`).join("")}
+      ${dlgTitulo(longDate(day), `${COLOR[s.calendar[day]].label}${past || !slots.length ? "" : " · futura: queda como falta planeada"}`)}
+      ${events.map((e) => `<div class="mt-2 flex gap-2 rounded-control bg-soft px-3 py-2 text-sm">${icon(e.kind === "prueba" ? "exam" : "calendar", 18, "text-brand")}<span><b>${KINDS[e.kind]}${e.course_id ? ` · ${esc(s.courses.find((c) => c.id === e.course_id)?.name ?? "")}` : ""}</b> · ${esc(e.title)}${e.time ? ` · ${e.time}` : ""}</span></div>`).join("")}
+      ${justified.map((c) => `<div class="mt-2 flex gap-2 rounded-control bg-good-soft px-3 py-2 text-sm text-good">${icon("justified")}<span><b>Ausencia justificada</b> · ${esc(c.name)}</span></div>`).join("")}
       ${slots.length ? `
-      <p class="mt-4 text-sm font-medium text-slate-600">Marca las clases a las que ${past ? "faltaste" : "vas a faltar"}:</p>
+      <p class="mt-4 text-sm font-bold text-muted">Marca las clases a las que ${past ? "faltaste" : "vas a faltar"}:</p>
       <ul class="mt-2 space-y-2">${slots.map((x) => `
-        <li><label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-3">
-          <input type="checkbox" data-slot="${x.id}" ${marked.has(x.id) ? "checked" : ""} class="h-5 w-5 accent-indigo-600">
-          <span class="flex-1"><span class="font-medium">${esc(x.c.name)}</span> <span class="text-xs text-slate-500">${x.c.kind === "L" ? "Lab" : "Teoría"}</span>${marked.has(x.id) ? "" : ifSkip(x.c, past)}</span>
-          <span class="text-xs text-slate-500">${x.start_time}–${x.end_time}</span></label></li>`).join("")}
+        <li><label class="flex cursor-pointer items-center gap-3 rounded-control border border-line p-2.5 text-sm hover:bg-soft">
+          <input type="checkbox" data-slot="${x.id}" ${marked.has(x.id) ? "checked" : ""} class="h-5 w-5 accent-brand">
+          <span class="flex-1"><span class="font-bold">${esc(x.c.name)}</span> <span class="text-sm text-muted">${x.c.kind === "L" ? "Lab" : "Teoría"}</span>${marked.has(x.id) ? "" : ifSkip(x.c, past)}</span>
+          <span class="text-sm text-muted">${x.start_time}–${x.end_time}</span></label></li>`).join("")}
       </ul>
       <div class="mt-4 grid grid-cols-2 gap-2">
         <button data-all class="btn-primary">Faltar todo el día</button>
         <button data-none class="btn">Quitar faltas</button>
       </div>` : ""}
-      <a href="#agenda/${day}" class="mt-4 block text-center text-sm font-medium text-indigo-600">+ Agregar prueba o evento este día</a>
+      <a href="#agenda/${day}" class="link mt-2 inline-flex min-h-11 items-center gap-1 text-sm">${icon("add", 17)}Agregar prueba o evento este día</a>
       ${s.courses.length ? `
-      <details class="mt-4 rounded-xl border border-fg/10 p-3">
-        <summary class="cursor-pointer text-sm font-medium text-fg">🔁 ¿Hubo clase recuperativa este día?</summary>
-        <form data-makeup class="mt-3 space-y-3">
+      <details class="group/rec mt-2 rounded-control border border-line px-2.5">
+        <summary class="flex min-h-11 items-center gap-2 text-sm font-bold">${icon("makeup")}¿Hubo clase recuperativa este día?${icon("down", 16, "ml-auto group-open/rec:rotate-180")}</summary>
+        <form data-makeup class="space-y-3 border-t border-line py-3">
           <label class="field">Ramo<select class="input" name="course">${s.courses.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.kind === "L" ? "Lab" : "Teoría"})</option>`).join("")}</select></label>
           <label class="field">Recupera la clase del<select class="input" name="original"></select></label>
           <button class="btn-primary w-full">Guardar recuperación</button>
         </form>
       </details>` : ""}
     </div>`, (d) => {
-    const warn = (r) => r?.warnings?.forEach((m) => toast("⚠ " + m));
+    const warn = (r) => r?.warnings?.forEach((m) => toast(m, "aviso"));
     $$("[data-slot]", d).forEach((cb) => (cb.onchange = async () => {
       try {
         warn(await api(cb.checked ? "POST" : "DELETE", "/absences", { date: day, slot_ids: [Number(cb.dataset.slot)] }));
@@ -748,6 +838,7 @@ function openDay(s, day) {
 }
 
 // ---------- horario ----------
+let diaHorario = weekdayOf(today()) % 6; // domingo: parte en lunes
 async function horario(v) {
   const sem = await activeSemester();
   if (!sem) { location.hash = "#semestre"; return; }
@@ -758,33 +849,43 @@ async function horario(v) {
   const topes = clashes(full.courses);
   const choca = (x) => topes.flatMap(([a, b]) => (a.id === x.id ? [b] : b.id === x.id ? [a] : []));
   v.innerHTML = `
-    <h1 class="h1">Horario</h1>
-    <p class="muted">Toca + para agregar una clase, o una clase para editarla. Teoría y laboratorio van como ramos separados.</p>
-    <a href="#armar" class="card mt-4 flex items-center gap-3 border-indigo-500/30">
-      <span class="flex-1"><span class="font-medium">📅 Arma tu próximo semestre</span><span class="block text-sm text-slate-500">Todas las combinaciones de secciones sin topes, y en cuáles coincides con tus amigos.</span></span>
-      <span class="btn shrink-0">Ver</span>
-    </a>
-    <label class="card mt-4 flex cursor-pointer items-center gap-3 border-dashed">
-      <span class="flex-1"><span class="font-medium">¿Eres de la ULS?</span><span class="block text-sm text-slate-500">Sube el PDF de tu horario y se cargan solos tus ramos.</span></span>
-      <span class="btn-primary shrink-0">Subir PDF</span>
-      <input type="file" accept="application/pdf" class="sr-only" aria-label="Subir PDF de horario ULS" data-pdf>
-    </label>
-    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${DAYS.map((d, w) => `
-      <section class="card !p-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold">${d}</h2>
-          <button data-add="${w}" aria-label="Agregar clase el ${d}" class="grid h-8 w-8 place-items-center rounded-full bg-indigo-600 text-lg leading-none text-white">+</button>
+    ${titulo("Horario", { kicker: esc(sem.name), desc: "Agrega una clase o toca una clase para editarla. Teoría y laboratorio van como ramos separados.", tools: `<button data-nueva class="btn-primary">${icon("add")}Agregar clase</button>` })}
+    <div class="split mb-5">
+      <section class="flex h-full flex-wrap items-center justify-between gap-3 rounded-panel bg-hero p-4 text-hero-fg lg:p-5">
+        <div class="min-w-[170px] flex-1"><p class="mb-1 flex items-center gap-2 text-sm font-bold text-art">${icon("horario", 20)}Próximo semestre</p><h2 class="h2 !text-hero-fg">Arma tu próximo semestre</h2><p class="mt-1 text-sm">Todas las combinaciones de secciones sin topes, y en cuáles coincides con tus amigos.</p></div>
+        <a href="#armar" aria-label="Arma tu próximo semestre" class="inline-flex min-h-11 items-center gap-1.5 rounded-control bg-hero-fg px-3 text-sm font-extrabold text-hero">Ver ${icon("next", 17)}</a>
+      </section>
+      <section class="card flex h-full flex-wrap items-center justify-between gap-3 border-dashed">
+        <div class="min-w-[155px] flex-1"><h2 class="h2">¿Eres de la ULS?</h2><p class="muted mt-1">Sube el PDF de tu horario y se cargan solos tus ramos.</p></div>
+        <label class="btn relative cursor-pointer">${icon("import", 17)}Subir PDF<input type="file" accept="application/pdf" class="sr-only" aria-label="Subir PDF de horario ULS" data-pdf></label>
+      </section>
+    </div>
+    <div class="mb-3 grid grid-cols-6 gap-1 lg:hidden" role="group" aria-label="Día de la semana">${SHORT.map((d, w) => `<button data-dia="${w}" aria-label="${DAYS[w]}" class="min-h-11 rounded-control border border-line bg-surface text-sm font-extrabold aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand">${d}</button>`).join("")}</div>
+    <div class="grid min-w-0 items-stretch gap-2.5 lg:grid-cols-3 xl:grid-cols-6">${DAYS.map((d, w) => `
+      <section data-columna="${w}" class="min-w-0 rounded-panel border border-line bg-surface">
+        <div class="flex items-center justify-between gap-1 border-b border-line p-2.5">
+          <h2 class="min-w-0 px-1 font-display text-lg font-bold leading-tight">${d}</h2>
+          <button data-add="${w}" aria-label="Agregar clase el ${d}" class="btn-icon">${icon("add")}</button>
         </div>
-        <ul class="mt-2 space-y-2">${byDay[w].map((x) => `
-          <li><button data-slot="${x.id}" class="w-full rounded-xl border px-3 py-2 text-left ${x.course.kind === "L" ? "border-amber-200 bg-amber-50" : "border-indigo-200 bg-indigo-50"}">
-            <div class="text-xs text-slate-500">${x.start_time}–${x.end_time}</div>
-            <div class="font-medium leading-tight">${esc(x.course.name)}</div>
-            <div class="text-xs text-slate-500">${x.course.kind === "L" ? "Laboratorio" : "Teoría"} · mín. ${x.course.min_pct}%</div>
-            ${choca(x).map((o) => `<div class="mt-1 text-xs font-medium text-red-600">⚠️ Choca con ${esc(o.c.name)}</div>`).join("")}
-          </button></li>`).join("") || `<li class="text-sm text-slate-400">Sin clases</li>`}
+        <ul class="space-y-2 p-2.5">${byDay[w].map((x) => `
+          <li><button data-slot="${x.id}" class="block min-h-[76px] w-full rounded-control border border-l-[3px] border-line p-2.5 text-left text-sm hover:brightness-95 ${x.course.kind === "L" ? "border-l-lab bg-lab-soft" : "border-l-brand bg-soft"}">
+            <span class="block font-bold text-muted">${x.start_time}–${x.end_time}</span>
+            <strong class="block">${esc(x.course.name)}</strong>
+            <span class="block text-muted">${x.course.kind === "L" ? "Lab" : "Teoría"} · mín. ${x.course.min_pct}%</span>
+            ${choca(x).map((o) => `<span class="mt-1 flex gap-1 font-bold text-bad">${icon("error", 15, "mt-0.5")}Choca con ${esc(o.c.name)}</span>`).join("")}
+          </button></li>`).join("") || `<li class="muted px-1 py-2">Sin clases</li>`}
         </ul>
       </section>`).join("")}
     </div>`;
+  // en el celular se ve un día a la vez
+  const verDia = (w) => {
+    diaHorario = w;
+    $$("[data-dia]", v).forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.dia) === w));
+    $$("[data-columna]", v).forEach((c) => c.classList.toggle("max-lg:hidden", Number(c.dataset.columna) !== w));
+  };
+  verDia(diaHorario);
+  $$("[data-dia]", v).forEach((b) => (b.onclick = () => verDia(Number(b.dataset.dia))));
+  $("[data-nueva]", v).onclick = () => slotDialog(full, diaHorario);
   $("[data-pdf]", v).onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -807,7 +908,8 @@ function slotDialog(full, weekday, course = null, slot = null) {
   const w = slot ? slot.weekday : weekday;
   openDialog(`
     <form class="space-y-3 p-5">
-      <h2 class="h2">${slot ? "Editar clase" : "Nueva clase"} · ${DAYS[w]}</h2>
+      ${dlgTitulo(slot ? "Editar clase" : "Clase nueva")}
+      <label class="field">Día<select class="input" name="weekday">${DAYS.map((d, i) => `<option value="${i}" ${i === w ? "selected" : ""}>${d}</option>`).join("")}</select></label>
       ${course ? "" : `<label class="field">Ramo<select name="course" class="input"><option value="">Ramo nuevo…</option>${full.courses.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.kind === "L" ? "Lab" : "Teoría"})</option>`).join("")}</select></label>`}
       <div data-new class="space-y-3">
         <label class="field">Nombre del ramo<input class="input" name="name" maxlength="80" value="${esc(course?.name)}"></label>
@@ -825,7 +927,7 @@ function slotDialog(full, weekday, course = null, slot = null) {
         <button type="button" data-close class="btn">Cancelar</button>
         <button class="btn-primary">Guardar</button>
       </div>
-      ${slot ? `<button type="button" data-del-course class="w-full text-center text-xs text-red-600">Eliminar el ramo completo</button>` : ""}
+      ${slot ? `<button type="button" data-del-course class="min-h-11 w-full text-center text-sm font-bold text-bad hover:underline">Eliminar el ramo completo</button>` : ""}
     </form>`, (d) => {
     const f = $("form", d);
     let pctTouched = !!course;
@@ -835,7 +937,7 @@ function slotDialog(full, weekday, course = null, slot = null) {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const x = formData(f);
-      const newSlot = { weekday: w, start_time: x.start_time, end_time: x.end_time };
+      const newSlot = { weekday: Number(x.weekday), start_time: x.start_time, end_time: x.end_time };
       const target = course || full.courses.find((c) => c.id === Number(x.course));
       if (target) {
         const slots = slotsBody(target.slots).map((s) => (slot && s.id === slot.id ? { ...s, ...newSlot } : s));
@@ -879,8 +981,8 @@ async function semestre(v) {
       <button class="btn-primary sm:col-span-2">Crear semestre</button>
     </form>`;
   v.innerHTML = act ? `
-    <h1 class="h1">Semestre</h1>
-    <section class="card mt-4">
+    ${titulo("Semestre", { back: "inicio" })}
+    <div class="split"><div class="stack"><section class="card">
       <h2 class="h2">${esc(act.name)}</h2>
       <form data-edit class="mt-3 grid grid-cols-2 gap-3">
         <label class="field col-span-2">Nombre<input class="input" name="name" required value="${esc(act.name)}"></label>
@@ -889,12 +991,17 @@ async function semestre(v) {
         <button class="btn col-span-2">Guardar cambios</button>
       </form>
     </section>
-    <section class="card mt-4">
+    ${list.length > 1 ? `<section class="card"><h2 class="h2">Otros semestres</h2><ul class="mt-2 divide-y divide-line">${list.filter((s) => !s.active).map((s) => `
+      <li class="flex items-center justify-between gap-2 py-2 text-sm"><span>${esc(s.name)}</span><span class="flex gap-2">
+      <button data-activate="${s.id}" class="btn">Activar</button><button data-del-sem="${s.id}" class="btn-danger">Eliminar</button></span></li>`).join("")}</ul></section>` : ""}
+    <details class="card group/nuevo"><summary class="flex min-h-11 items-center justify-between font-bold">Nuevo semestre${icon("down", 18, "group-open/nuevo:rotate-180")}</summary><div class="mt-3">${newForm}</div></details>
+    </div>
+    <section class="card">
       <h2 class="h2">Días sin clases</h2>
       <p class="muted">Feriados y recesos: no cuentan como clase ni como falta.</p>
-      <ul class="mt-3 divide-y divide-slate-100">${full.no_class_days.map((d) => `
+      <ul class="mt-3 divide-y divide-line">${full.no_class_days.map((d) => `
         <li class="flex items-center justify-between py-2 text-sm"><span><b>${shortDate(d.date)}</b> · ${esc(d.reason) || "Sin clases"}</span>
-        <button data-del-off="${d.id}" class="btn h-8 w-8 !p-0" aria-label="Quitar ${shortDate(d.date)}">&#10005;</button></li>`).join("") || `<li class="py-2 text-sm text-slate-400">Ninguno todavía</li>`}
+        <button data-del-off="${d.id}" class="btn-icon" aria-label="Quitar ${shortDate(d.date)}">${icon("close", 16)}</button></li>`).join("") || `<li class="py-2 text-sm text-muted">Ninguno todavía</li>`}
       </ul>
       <form data-off class="mt-3 grid grid-cols-2 gap-2">
         <label class="field">Desde<input class="input" name="from" type="date" required min="${act.start_date}" max="${act.end_date}"></label>
@@ -902,14 +1009,9 @@ async function semestre(v) {
         <label class="field col-span-2">Motivo<input class="input" name="reason" maxlength="100" placeholder="Ej: Receso Fiestas Patrias"></label>
         <button class="btn-primary col-span-2">Agregar días sin clases</button>
       </form>
-    </section>
-    ${list.length > 1 ? `<section class="card mt-4"><h2 class="h2">Otros semestres</h2><ul class="mt-2 divide-y divide-slate-100">${list.filter((s) => !s.active).map((s) => `
-      <li class="flex items-center justify-between gap-2 py-2 text-sm"><span>${esc(s.name)}</span><span class="flex gap-2">
-      <button data-activate="${s.id}" class="btn">Activar</button><button data-del-sem="${s.id}" class="btn-danger">Eliminar</button></span></li>`).join("")}</ul></section>` : ""}
-    <details class="card mt-4"><summary class="cursor-pointer font-semibold">Nuevo semestre</summary><div class="mt-3">${newForm}</div></details>` : `
-    <h1 class="h1">Crea tu semestre</h1>
-    <p class="muted">Con las fechas y el país calculamos cuántas clases tendrás y cargamos los feriados.</p>
-    <section class="card mt-4">${newForm}</section>`;
+    </section></div>` : `
+    ${titulo("Crea tu semestre", { desc: "Con las fechas y el país calculamos cuántas clases tendrás y cargamos los feriados." })}
+    <section class="card max-w-2xl">${newForm}</section>`;
 
   const nf = $("[data-new]", v);
   nf.preset.onchange = () => {
@@ -950,24 +1052,46 @@ async function semestre(v) {
 }
 
 // ---------- perfil ----------
-const AV = { sm: "h-7 w-7 text-xs", md: "h-10 w-10 text-base", lg: "h-24 w-24 text-3xl ring-4 ring-white" };
+const AV = { sm: "h-7 w-7 text-sm", md: "h-10 w-10 text-sm", lg: "h-[84px] w-[84px] border-4 border-surface font-display text-3xl" };
 const avatar = (u, size = "md") => u.avatar_url
-  ? `<img src="${esc(u.avatar_url)}" alt="" class="${AV[size]} shrink-0 rounded-full bg-white object-cover">`
-  : `<span class="grid ${AV[size]} shrink-0 place-items-center rounded-full bg-indigo-100 font-bold text-indigo-700">${esc(u.display_name[0]?.toUpperCase())}</span>`;
-const BANNERS = ["#713dff", "#0ea5e9", "#16a34a", "#f59e0b", "#ef4444", "#db2777", "#7c3aed", "#334155"];
+  ? `<img src="${esc(u.avatar_url)}" alt="" class="${AV[size]} shrink-0 rounded-full bg-soft object-cover">`
+  : `<span class="grid ${AV[size]} shrink-0 place-items-center rounded-full bg-soft font-extrabold text-brand">${esc(u.display_name[0]?.toUpperCase())}</span>`;
+const BANNERS = { "#172f50": "Tinta", "#25456d": "Azul", "#91abd0": "Azul claro", "#f48b83": "Coral", "#e5edf8": "Blanco frío", "#435a73": "Pizarra", "#f1dbe2": "Rosa pálido", "#3461a2": "Azul ultramar" };
+// el violeta era el color por defecto del estilo anterior: quien nunca eligió uno ve el de ahora
+const bannerDe = (c) => (c === "#713dff" ? "#172f50" : c);
+const BANNER_CLARO = ["#91abd0", "#f48b83", "#e5edf8", "#f1dbe2"];
+
+// insignias: sello + ícono propio, por el id que manda el servidor
+const SELLOS = {
+  fundador: ["rocket", "M32 3 58 18v28L32 61 6 46V18Z"],
+  sociable: ["amigos", "M32 4c8 0 9 4 14 6s11 2 13 8-1 10-1 14 3 8 1 14-8 6-13 8-6 6-14 6-9-4-14-6-11-2-13-8 1-10 1-14-3-8-1-14 8-6 13-8 6-6 14-6Z"],
+  perfecta: ["streak", "M32 4 57 12v18c0 16-15 24-25 30C22 54 7 46 7 30V12Z"],
+  verde: ["secured", "M32 4 43 11l13 1 2 13 4 7-4 8-2 12-13 2-11 6-11-6-13-2-2-12-4-8 4-7 2-13 13-1Z"],
+  planificador: ["calendar", "M17 5h30l12 12v30L47 59H17L5 47V17Z"],
+  organizador: ["arrange", "M8 9h48l4 23-4 23H8L4 32Z"],
+};
+const insignia = (b) => {
+  const n = Object.keys(SELLOS).indexOf(b.id);
+  if (n < 0) return "";
+  const [ic, d] = SELLOS[b.id];
+  return `<span title="${esc(b.desc)}" class="flex min-w-0 flex-col items-center gap-1.5 text-center text-sm font-extrabold leading-tight">
+    <span class="relative grid h-16 w-16 place-items-center text-ticket-ink"><svg aria-hidden="true" class="absolute inset-0 h-full w-full" viewBox="0 0 64 64" fill="none" stroke="currentColor"><path d="${d}" class="${n % 2 ? "fill-ticket-back" : "fill-ticket-front"}" stroke-width="1.25"/><circle cx="32" cy="32" r="22" class="fill-ticket-stamp" stroke-dasharray="2 3"/><path d="M32 8v5m0 38v5m19-24h5M8 32h5" stroke-width="1.4" stroke-linecap="round"/></svg>${icon(ic, 29, "relative")}</span>${esc(b.label)}</span>`;
+};
 
 const profileCardHtml = (p) => `
   <div data-card>
-    <div class="h-20" style="background:${esc(p.banner_color)}"></div>
-    <div class="px-4 pb-4">
-      <div class="-mt-12">${avatar(p, "lg")}</div>
-      <h2 class="mt-2 text-xl font-bold leading-tight">${esc(p.display_name)}</h2>
-      <p class="text-sm text-slate-500">@${esc(p.username)}</p>
-      ${p.status ? `<p class="mt-2 inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700">💬 ${esc(p.status)}</p>` : ""}
-      ${p.career || p.year ? `<p class="mt-2 text-sm">🎓 ${esc([p.career, p.year && `${p.year}º año`].filter(Boolean).join(" · "))}</p>` : ""}
-      ${p.bio ? `<p class="mt-2 whitespace-pre-line break-words text-sm">${esc(p.bio)}</p>` : ""}
-      <p class="mt-3 text-xs text-slate-500"><b>${p.friends}</b> amigo${p.friends === 1 ? "" : "s"}${p.mutual ? ` · <b>${p.mutual}</b> en común` : ""}</p>
-      ${p.badges.length ? `<div class="mt-3 flex flex-wrap gap-1.5">${p.badges.map((b) => `<span title="${esc(b.desc)}" class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">${b.emoji} ${esc(b.label)}</span>`).join("")}</div>` : ""}
+    <div class="relative h-[112px] overflow-hidden" style="background:${esc(bannerDe(p.banner_color))}">
+      <svg aria-hidden="true" viewBox="0 0 340 112" preserveAspectRatio="xMaxYMid slice" fill="none" stroke="currentColor" class="absolute inset-0 h-full w-full ${BANNER_CLARO.includes(p.banner_color) ? "text-[#18385f]" : "text-[#ffaca5]"}"><path d="M122 127C175 40 285 10 362 37M142 137C201 58 289 39 368 60M177 140C224 87 300 64 368 85M290 8v25m-12.5-12.5h25" stroke-width="1.5" stroke-dasharray="4 5"/><path d="M223 31v16m-8-8h16" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <div class="relative -mt-10 px-4 pb-4 lg:px-5">
+      ${avatar(p, "lg")}
+      <h2 class="h2 mt-2">${esc(p.display_name)}</h2>
+      <p class="muted">@${esc(p.username)}</p>
+      ${p.status ? `<p class="mt-2 flex items-center gap-1.5 text-sm font-bold">${icon("profile")}${esc(p.status)}</p>` : ""}
+      ${p.career || p.year ? `<p class="mt-2 flex items-center gap-1.5 text-sm">${icon("career")}${esc([p.career, p.year && `${p.year}º año`].filter(Boolean).join(" · "))}</p>` : ""}
+      ${p.bio ? `<p class="muted mt-2 whitespace-pre-line break-words">${esc(p.bio)}</p>` : ""}
+      <p class="muted mt-2"><b>${p.friends}</b> amigo${p.friends === 1 ? "" : "s"}${p.mutual ? ` · <b>${p.mutual}</b> en común` : ""}</p>
+      ${p.badges.length ? `<div class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">${p.badges.map(insignia).join("")}</div>` : ""}
     </div>
   </div>`;
 
@@ -976,7 +1100,7 @@ async function profileCard(id) {
   const action = id === ME.id ? `<a href="#perfil" class="btn-primary">Editar perfil</a>`
     : p.is_friend ? `<button data-fcal class="btn-primary">Ver días</button>` : `<button data-fadd class="btn-primary">Agregar</button>`;
   openDialog(`<div class="relative">${profileCardHtml(p)}
-    <button data-close class="btn absolute right-3 top-3 h-9 w-9 !p-0" aria-label="Cerrar">&#10005;</button>
+    <div class="absolute right-3 top-3">${cerrar}</div>
     <div class="grid px-4 pb-4">${action}</div></div>`, (d) => {
     const cal = $("[data-fcal]", d), add = $("[data-fadd]", d);
     if (cal) cal.onclick = () => friendCalendar(p);
@@ -1002,32 +1126,36 @@ async function squareAvatar(file) {
 
 async function perfil(v) {
   const [p, pstate] = await Promise.all([api("GET", `/users/${ME.id}/profile?today=${today()}`), pushState()]);
-  const hint = (next, days) => `<small class="mt-1 block text-xs font-normal text-slate-400">${next ? `Podrás cambiarlo el ${shortDate(next.slice(0, 10))}` : `Se puede cambiar cada ${days} días`}</small>`;
+  const hint = (next, days) => `<small class="mt-1 block text-sm font-normal text-muted">${next ? `Podrás cambiarlo el ${shortDate(next.slice(0, 10))}` : `Se puede cambiar cada ${days} días`}</small>`;
   v.innerHTML = `
-    <h1 class="h1">Tu perfil</h1>
-    <section class="card mt-4 overflow-hidden !p-0">${profileCardHtml(p)}</section>
-    <section class="card mt-4 flex flex-wrap items-center gap-3">
-      <label class="btn-primary cursor-pointer">Cambiar foto<input data-avatar type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" aria-label="Cambiar foto"></label>
+    ${titulo("Tu perfil")}
+    <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(300px,.8fr)_minmax(0,1.2fr)] lg:gap-6"><div class="stack">
+    <section class="card overflow-hidden !p-0">${profileCardHtml(p)}</section>
+    <section class="card flex flex-wrap items-center gap-3">
+      <label class="btn-primary relative cursor-pointer">${icon("photo", 17)}Cambiar foto<input data-avatar type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" aria-label="Cambiar foto"></label>
       ${ME.avatar_url ? `<button data-noavatar class="btn">Quitar foto</button>` : ""}
       <span class="muted">PNG, JPG, WEBP o GIF animado, hasta 2 MB.</span>
     </section>
-    <form data-profile class="card mt-4 grid grid-cols-2 gap-3">
+    ${themeCard()}
+    </div><div class="stack">
+    <form data-profile class="card grid grid-cols-2 gap-3">
+      <h2 class="h2 col-span-2">Datos del perfil</h2>
       <label class="field col-span-2">Nombre público<input class="input" name="display_name" required maxlength="60" value="${esc(ME.display_name)}" ${ME.display_name_next_change ? "disabled" : ""}>${hint(ME.display_name_next_change, 14)}</label>
       <label class="field col-span-2">Usuario (@)<input class="input" name="username" required pattern="[a-z0-9_.]{3,30}" autocapitalize="none" value="${esc(ME.username)}" ${ME.username_next_change ? "disabled" : ""}>${hint(ME.username_next_change, 30)}</label>
       <label class="field col-span-2">Estado<input class="input" name="status" maxlength="60" value="${esc(ME.status)}" placeholder="Ej: Sobreviviendo a certámenes"></label>
-      <div class="field">Carrera<p class="mt-2 text-sm font-normal">${ME.career ? esc(ME.career) : "—"}</p><small class="block text-xs font-normal text-slate-400">${ME.career ? "Desde Phoenix" : "Se completa al importar de Phoenix"}</small></div>
+      <div class="field">Carrera<p class="mt-2 text-sm font-normal">${ME.career ? esc(ME.career) : "—"}</p><small class="block text-sm font-normal text-muted">${ME.career ? "Desde Phoenix" : "Se completa al importar de Phoenix"}</small></div>
       <label class="field">Año<select class="input" name="year"><option value="">—</option>${[1, 2, 3, 4, 5, 6, 7].map((y) => `<option value="${y}" ${ME.year === y ? "selected" : ""}>${y}º año</option>`).join("")}</select></label>
       <label class="field col-span-2">Descripción<textarea class="input" name="bio" rows="3" maxlength="160">${esc(ME.bio)}</textarea></label>
-      <fieldset class="col-span-2"><legend class="field">Color del banner</legend><div class="mt-2 flex flex-wrap gap-3">${BANNERS.map((c) => `
-        <input type="radio" name="banner_color" value="${c}" aria-label="Color ${c}" ${ME.banner_color === c ? "checked" : ""} class="h-8 w-8 cursor-pointer appearance-none rounded-full ring-slate-900 ring-offset-2 checked:ring-2" style="background:${c}">`).join("")}</div></fieldset>
+      <fieldset class="col-span-2"><legend class="field">Color del banner</legend><div class="mt-2 flex flex-wrap gap-3">${Object.entries(BANNERS).map(([c, n]) => `
+        <input type="radio" name="banner_color" value="${c}" aria-label="${n}" title="${n}" ${bannerDe(ME.banner_color) === c ? "checked" : ""} class="h-9 w-9 cursor-pointer appearance-none rounded-full border border-line ring-brand ring-offset-2 ring-offset-surface checked:ring-2" style="background:${c}">`).join("")}</div></fieldset>
       <button class="btn-primary col-span-2">Guardar perfil</button>
     </form>
-    <section class="card mt-4"><h2 class="h2">🔔 Notificaciones</h2><div class="mt-2">${PUSH_CARD[pstate]}</div></section>
-    <section class="card mt-4"><h2 class="h2">🔑 Código de recuperación</h2>
+    <section class="card"><h2 class="h3">${icon("bell", 21)}Notificaciones</h2><div class="mt-2">${PUSH_CARD[pstate]}</div></section>
+    <section class="card"><h2 class="h3">${icon("key", 21)}Código de recuperación</h2>
       <p class="muted">${ME.has_recovery ? "Ya tienes uno. Si lo perdiste, crea otro: el anterior deja de servir." : "Si olvidas tu contraseña, con este código recuperas tu cuenta. Aún no tienes uno."}</p>
       <button data-recovery class="${ME.has_recovery ? "btn" : "btn-primary"} mt-2">${ME.has_recovery ? "Crear uno nuevo" : "Crear código"}</button></section>
     ${ME.mail_on ? `
-    <section data-email-card class="card mt-4"><h2 class="h2">📧 Correo de recuperación</h2>
+    <section data-email-card class="card"><h2 class="h3">${icon("mail", 21)}Correo de recuperación</h2>
       <p class="muted">${ME.email ? `Confirmado: <b>${esc(ME.email)}</b>. Si olvidas tu contraseña, ahí te mandamos un enlace para cambiarla.` : "Si olvidas tu contraseña y no tienes tu código, te mandamos un enlace a tu correo para cambiarla."}</p>
       <form data-email class="mt-2 space-y-2">
         <label class="field">${ME.email ? "Cambiar por otro correo" : "Correo"}<input class="input" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="tu@correo.cl"></label>
@@ -1035,9 +1163,9 @@ async function perfil(v) {
         ${ME.email ? `<button type="button" data-email-off class="btn">Quitar correo</button>` : ""}
       </form>
     </section>` : ""}
-    ${themeCard()}
-    <a href="#semestre" class="btn mt-4 w-full">Semestre, fechas y feriados</a>
-    <button data-logout class="mt-6 w-full text-center text-sm text-slate-500">Cerrar sesión</button>`;
+    <div class="flex flex-wrap gap-2"><a href="#semestre" class="btn">${icon("agenda")}Semestre, fechas y feriados</a>
+    <button data-logout class="btn">${icon("logout")}Cerrar sesión</button></div>
+    </div></div>`;
   $("[data-profile]", v).onsubmit = async (e) => {
     e.preventDefault();
     const x = formData(e.target);
@@ -1071,27 +1199,29 @@ async function perfil(v) {
 // ---------- amigos ----------
 const person = (u, actions, extra = "") => `
   <li class="flex items-center justify-between gap-2 py-3">
-    <button data-profile="${u.id}" class="flex items-center gap-3 text-left">${avatar(u)}
-    <div><div class="font-medium leading-tight">${esc(u.display_name)}</div><div class="text-xs text-slate-500">@${esc(u.username)}</div>${extra ? `<div class="text-xs text-indigo-600">${extra}</div>` : ""}</div></button>
+    <button data-profile="${u.id}" class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-control text-left text-sm hover:bg-soft">${avatar(u)}
+    <div><div class="font-extrabold">${esc(u.display_name)}</div><div class="text-sm text-muted">@${esc(u.username)}</div>${extra ? `<div class="text-sm text-brand">${extra}</div>` : ""}</div></button>
     <div class="flex gap-2">${actions}</div></li>`;
 
 async function amigos(v) {
   const [f, sug] = await Promise.all([api("GET", "/friends"), api("GET", "/friends/suggestions")]);
-  const common = (n) => (n ? `${n} amigo${n > 1 ? "s" : ""} en común` : "Nuevo en Faltapp");
+  const common = (n) => (n ? `${n} amigo${n > 1 ? "s" : ""} en común` : "Nuevo en Falven");
   v.innerHTML = `
-    <h1 class="h1">Amigos</h1>
-    <p class="muted">Tu usuario es <b>@${esc(ME.username)}</b>. Compártelo para que te agreguen.</p>
-    <form data-add class="mt-4 flex gap-2">
+    ${titulo("Amigos", { desc: `Tu usuario es <b>@${esc(ME.username)}</b>. Compártelo para que te agreguen.` })}
+    <form data-add class="card mb-5 flex gap-2">
       <input class="input !mt-0" name="username" required placeholder="Usuario de tu amigo" aria-label="Usuario de tu amigo" autocapitalize="none">
-      <button class="btn-primary shrink-0">Agregar</button>
+      <button class="btn-primary shrink-0">${icon("add", 17)}Agregar</button>
     </form>
-    ${f.incoming.length ? `<section class="card mt-4"><h2 class="h2">Solicitudes</h2><ul class="divide-y divide-slate-100">${f.incoming.map((u) => person(u, `<button data-accept="${u.id}" class="btn-primary">Aceptar</button><button data-remove="${u.id}" class="btn">Rechazar</button>`)).join("")}</ul></section>` : ""}
-    ${!sug.length && !ME.career ? `<p class="mt-4 text-sm text-slate-500">🎓 <a href="#importar" class="font-medium text-indigo-600">Importa desde Phoenix</a> para ver compañeros de tu carrera.</p>` : ""}
-    ${sug.length ? `<section class="card mt-4"><h2 class="h2">Personas que quizás conozcas</h2><ul class="divide-y divide-slate-100">${sug.map((u) => person(u, `<button data-suggest="${esc(u.username)}" class="btn-primary">Agregar</button>`, common(u.mutual))).join("")}</ul></section>` : ""}
-    <section class="card mt-4"><h2 class="h2">Tus amigos</h2>
-      <ul class="divide-y divide-slate-100">${f.friends.map((u) => person(u, `<button data-cal="${u.id}" class="btn">Ver días</button>`)).join("") || `<li class="py-3 text-sm text-slate-400">Todavía no agregas a nadie.</li>`}</ul>
+    <div class="split"><div class="stack">
+    ${f.incoming.length ? `<section class="card"><h2 class="h2">Solicitudes</h2><ul class="divide-y divide-line">${f.incoming.map((u) => person(u, `<button data-accept="${u.id}" class="btn-primary">Aceptar</button><button data-remove="${u.id}" class="btn">Rechazar</button>`)).join("")}</ul></section>` : ""}
+    <section class="card"><h2 class="h2">Tus amigos</h2>
+      <ul class="divide-y divide-line">${f.friends.map((u) => person(u, `<button data-cal="${u.id}" class="btn">Ver días</button>`)).join("") || `<li class="py-3 text-sm text-muted">Todavía no agregas a nadie.</li>`}</ul>
     </section>
-    ${f.outgoing.length ? `<section class="card mt-4"><h2 class="h2">Enviadas</h2><ul class="divide-y divide-slate-100">${f.outgoing.map((u) => person(u, `<button data-remove="${u.id}" class="btn">Cancelar</button>`)).join("")}</ul></section>` : ""}`;
+    </div><div class="stack">
+    ${!sug.length && !ME.career ? `<p class="card flex items-center gap-2 text-sm text-muted">${icon("career", 20)}<span><a href="#importar" class="font-bold text-brand">Importa desde Phoenix</a> para ver compañeros de tu carrera.</span></p>` : ""}
+    ${sug.length ? `<section class="card"><h2 class="h2">Personas que quizás conozcas</h2><ul class="divide-y divide-line">${sug.map((u) => person(u, `<button data-suggest="${esc(u.username)}" class="btn-primary">Agregar</button>`, common(u.mutual))).join("")}</ul></section>` : ""}
+    ${f.outgoing.length ? `<section class="card"><h2 class="h2">Enviadas</h2><ul class="divide-y divide-line">${f.outgoing.map((u) => person(u, `<button data-remove="${u.id}" class="btn">Cancelar</button>`)).join("")}</ul></section>` : ""}
+    </div></div>`;
   $("[data-add]", v).onsubmit = async (e) => {
     e.preventDefault();
     const r = await api("POST", "/friends", formData(e.target));
@@ -1114,7 +1244,7 @@ async function friendCalendar(u) {
   const days = Object.keys(colors).sort();
   openDialog(`
     <div class="p-5">
-      <div class="flex items-start justify-between"><h2 class="h2">Días de ${esc(u.display_name)}</h2><button data-close class="btn h-9 w-9 !p-0" aria-label="Cerrar">&#10005;</button></div>
+      ${dlgTitulo(`Días de ${esc(u.display_name)}`)}
       ${days.length ? `<div id="fcal" class="mt-3"></div>${legend()}` : `<p class="muted mt-3">Todavía no crea su semestre.</p>`}
       <a href="#propuestas/${u.id}" class="btn-primary mt-4 w-full">Proponer un día para faltar</a>
     </div>`, (d) => {
@@ -1127,45 +1257,51 @@ async function friendCalendar(u) {
 const STATUS = { accepted: "Se suma", rejected: "No se suma", pending: "Pendiente" };
 async function propuestas(v, arg) {
   const [props, f] = await Promise.all([api("GET", `/proposals?today=${today()}`), api("GET", "/friends")]);
-  v.innerHTML = `
-    <h1 class="h1">Propuestas</h1>
-    <section class="mt-4 space-y-3">${props.map((p) => {
-      const mine = p.members.find((m) => m.id === ME.id);
-      return `
-      <article class="card">
+  const tarjeta = (p) => {
+    const mine = p.members.find((m) => m.id === ME.id);
+    return `
+      <li class="py-3">
         <div class="flex items-start justify-between gap-2">
-          <div><h3 class="font-semibold">${longDate(p.date)}</h3><p class="text-xs text-slate-500">Propuesta de @${esc(p.creator.username)}${p.note ? ` · “${esc(p.note)}”` : ""}</p></div>
-          ${p.date < today() ? `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">Pasada</span>` : ""}
+          <div class="min-w-0"><p class="flex items-center gap-1.5 text-sm font-bold text-brand">${icon("calendar", 16)}${longDate(p.date)}</p>${p.note ? `<strong class="mt-1 block break-words">“${esc(p.note)}”</strong>` : ""}<p class="muted">Propuesta de @${esc(p.creator.username)}</p></div>
+          ${p.date < today() ? `<span class="chip bg-soft text-muted">Pasada</span>` : ""}
         </div>
-        <ul class="mt-3 space-y-1.5">${p.members.map((m) => `
-          <li class="flex items-center justify-between text-sm"><span class="flex items-center gap-2"><span class="h-3 w-3 rounded-full ${COLOR[m.color].dot}" title="${COLOR[m.color].label}"></span>${esc(m.display_name)}</span>
-          <span class="text-xs text-slate-500">${COLOR[m.color].label} · ${STATUS[m.status]}</span></li>`).join("")}
+        <ul class="mt-2 space-y-1.5 text-sm">${p.members.map((m) => `
+          <li class="flex items-center justify-between gap-2"><span class="font-bold">${esc(m.display_name)}</span>
+          <span class="flex items-center gap-1 text-right text-muted">${COLOR[m.color].icon ? icon(COLOR[m.color].icon, 16, COLOR[m.color].tone) : ""}${COLOR[m.color].label} · ${STATUS[m.status]}</span></li>`).join("")}
         </ul>
         ${mine?.status === "pending" ? `<div class="mt-3 grid grid-cols-2 gap-2"><button data-respond="${p.id}" data-accept="1" class="btn-primary">Me sumo</button><button data-respond="${p.id}" class="btn">No puedo</button></div>` : ""}
-        ${p.creator.id === ME.id ? `<button data-del-prop="${p.id}" data-past="${p.date < today() ? 1 : ""}" class="mt-3 w-full text-center text-xs text-red-600">Borrar propuesta</button>` : ""}
-      </article>`;
-    }).join("") || `<p class="muted text-center">No hay propuestas todavía.</p>`}</section>
-    <section class="card mt-4">
+        ${p.creator.id === ME.id ? `<button data-del-prop="${p.id}" data-past="${p.date < today() ? 1 : ""}" class="btn-danger mt-3">Borrar propuesta</button>` : ""}
+      </li>`;
+  };
+  const lista = (ps, vacio) => ps.length ? `<ul class="mt-1 divide-y divide-line">${ps.map(tarjeta).join("")}</ul>` : `<p class="mt-3 flex items-center gap-2 rounded-control bg-canvas p-3 text-sm text-muted">${icon("propuestas", 21)}<span>${vacio}</span></p>`;
+  v.innerHTML = `
+    ${titulo("Propuestas")}
+    <div class="split">
+    <section class="card">
       <h2 class="h2">Proponer faltar</h2>
       ${f.friends.length ? `
       <form data-new class="mt-3 space-y-3">
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-2 gap-2.5">
           <label class="field">Fecha<input class="input" name="date" type="date" required min="${today()}"></label>
           <label class="field">Nota<input class="input" name="note" maxlength="200" placeholder="¿Qué harán?"></label>
         </div>
-        <fieldset><legend class="field">Invitar</legend><div class="mt-1 flex flex-wrap gap-2">${f.friends.map((u) => `
-          <label class="flex items-center gap-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
-          <input type="checkbox" name="u" value="${u.id}" ${String(u.id) === arg ? "checked" : ""} class="accent-indigo-600">${esc(u.display_name)}</label>`).join("")}</div></fieldset>
+        <fieldset><legend class="field">Invitar</legend><div class="mt-1.5 flex flex-wrap gap-1.5">${f.friends.map((u) => `
+          <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-line px-2.5 text-sm font-bold has-[:checked]:border-brand has-[:checked]:bg-soft">
+          <input type="checkbox" name="u" value="${u.id}" ${String(u.id) === arg ? "checked" : ""} class="h-4 w-4 accent-brand">${esc(u.display_name)}</label>`).join("")}</div></fieldset>
         <button class="btn-primary w-full">Enviar propuesta</button>
-      </form>` : `<p class="muted mt-2">Primero <a href="#amigos" class="font-medium text-indigo-600">agrega amigos</a>.</p>`}
-    </section>`;
+      </form>` : `<p class="muted mt-2">Primero <a href="#amigos" class="link">agrega amigos</a>.</p>`}
+    </section>
+    <div class="stack">
+      <section class="card"><h2 class="h2">Recibidas</h2>${lista(props.filter((p) => p.creator.id !== ME.id), "No hay propuestas todavía.")}</section>
+      <section class="card"><h2 class="h2">Enviadas</h2>${lista(props.filter((p) => p.creator.id === ME.id), "Aún no propones un día.")}</section>
+    </div></div>`;
   const form = $("[data-new]", v);
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     const user_ids = $$("input[name=u]:checked", form).map((i) => Number(i.value));
     if (!user_ids.length) { toast("Elige al menos un amigo", true); return; }
     const r = await api("POST", `/proposals?today=${today()}`, { date: form.date.value, note: form.note.value, user_ids });
-    r.warnings.forEach((m) => toast("⚠ " + m));
+    r.warnings.forEach((m) => toast(m, "aviso"));
     toast("Propuesta enviada");
     location.hash = "#propuestas";
     render();
@@ -1182,7 +1318,7 @@ async function propuestas(v, arg) {
   }));
   $$("[data-respond]", v).forEach((b) => (b.onclick = async () => {
     const r = await api("POST", `/proposals/${b.dataset.respond}/respond`, { accept: !!b.dataset.accept });
-    r.warnings.forEach((m) => toast("⚠ " + m));
+    r.warnings.forEach((m) => toast(m, "aviso"));
     render();
   }));
 }
@@ -1203,19 +1339,16 @@ async function calendarDialog(renew = false) {
   const url = location.origin + path, webcal = url.replace(/^https?:/, "webcal:");
   openDialog(`
     <div class="p-5">
-      <div class="flex items-start justify-between gap-2">
-        <div><h2 class="h2">📅 Tu agenda en el celular</h2><p class="muted">Tus pruebas y entregas aparecen solas en el calendario del celular y se actualizan cada pocas horas.</p></div>
-        <button data-close class="btn h-9 w-9 shrink-0 !p-0" aria-label="Cerrar">&#10005;</button>
-      </div>
+      ${dlgTitulo("Tu agenda en el celular", "Tus pruebas y entregas aparecen solas en el calendario del celular y se actualizan cada pocas horas.")}
       <div class="mt-4 grid gap-2">
-        <a data-cal-ios href="${esc(webcal)}" class="btn-primary">iPhone o Mac (Calendario)</a>
-        <a href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener" class="btn">Google Calendar (Android)</a>
-        <button data-cal-copy class="btn">Copiar enlace</button>
+        <a data-cal-ios href="${esc(webcal)}" class="btn-primary">${icon("calendar")}iPhone o Mac (Calendario)</a>
+        <a href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener" class="btn">${icon("calendar")}Google Calendar (Android)</a>
+        <button data-cal-copy class="btn">${icon("copy", 17)}Copiar enlace</button>
       </div>
-      <p class="mt-3 text-xs text-slate-500">En Android, si se abre la app de Google Calendar y no lo agrega, ábrelo en el navegador. El enlace es privado: quien lo tenga ve tu agenda. <button data-cal-renew class="font-medium text-indigo-600 underline">Cambiar enlace</button></p>
+      <p class="mt-3 text-sm text-muted">En Android, si se abre la app de Google Calendar y no lo agrega, ábrelo en el navegador. El enlace es privado: quien lo tenga ve tu agenda. <button data-cal-renew class="font-bold text-brand underline">Cambiar enlace</button></p>
     </div>`, (d) => {
     $("[data-cal-copy]", d).onclick = async () => {
-      try { await navigator.clipboard.writeText(url); toast("Enlace copiado ✓"); } catch { toast(url); }
+      try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); } catch { toast(url); }
     };
     $("[data-cal-renew]", d).onclick = async () => { await calendarDialog(true); toast("Enlace nuevo: el anterior dejó de funcionar. Vuelve a agregarlo en tu calendario"); };
   });
@@ -1228,16 +1361,19 @@ async function agenda(v, arg) {
   const events = (await api("GET", `/semesters/${sem.id}/events`)).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   const courseName = (id) => full.courses.find((c) => c.id === id)?.name;
   const item = (e) => `
-    <li class="flex items-center gap-3 py-3">
-      <div class="w-12 shrink-0 text-center"><div class="text-lg font-bold leading-none">${parse(e.date).getDate()}</div><div class="text-[11px] uppercase text-slate-500">${MONTHS[parse(e.date).getMonth()].slice(0, 3)}</div></div>
-      <div class="flex-1"><div class="font-medium leading-tight">${esc(e.title)}</div>
-      <div class="text-xs text-slate-500"><span class="${e.kind === "prueba" ? "font-semibold text-red-600" : ""}">${KINDS[e.kind]}</span>${e.course_id ? ` · ${esc(courseName(e.course_id))}` : ""}${e.time ? ` · ${e.time}` : ""}${e.auto ? " · de Phoenix" : ""}</div></div>
-      ${e.auto ? "" : `<button data-del="${e.id}" class="btn h-8 w-8 !p-0" aria-label="Borrar ${esc(e.title)}">&#10005;</button>`}</li>`;
+    <li class="flex items-center gap-2.5 py-2">
+      <span class="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-soft text-brand">${icon(e.kind === "prueba" ? "exam" : e.kind === "entrega" ? "notas" : "calendar", 19)}</span>
+      <div class="min-w-0 flex-1 break-words text-sm"><strong class="block">${esc(e.title)}</strong>
+      <p class="text-muted">${KINDS[e.kind]}${e.course_id ? ` · ${esc(courseName(e.course_id))}` : ""}${e.auto ? " · de Phoenix" : ""}</p>
+      <p class="font-bold text-brand">${longDate(e.date)}${e.time ? ` · ${e.time}` : ""}</p></div>
+      ${e.auto ? "" : `<button data-del="${e.id}" class="btn-icon" aria-label="Borrar ${esc(e.title)}">${icon("trash", 17)}</button>`}</li>`;
   const upcoming = events.filter((e) => e.date >= today()), past = events.filter((e) => e.date < today());
   v.innerHTML = `
-    <div class="flex items-end justify-between"><h1 class="h1">Agenda</h1><button data-cal class="text-sm font-medium text-indigo-600">📅 En tu celular</button></div>
-    <section class="card mt-4">
-      <form class="grid grid-cols-2 gap-3">
+    ${titulo("Agenda", { kicker: esc(sem.name), tools: `<button data-cal class="btn">${icon("phone", 19)}En tu celular</button>` })}
+    <div class="split">
+    <section class="card">
+      <h2 class="h2">Agregar prueba o entrega</h2>
+      <form class="mt-3 grid grid-cols-2 gap-3">
         <label class="field">Tipo<select class="input" name="kind">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
         <label class="field">Ramo (opcional)<select class="input" name="course_id"><option value="">—</option>${full.courses.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.kind === "L" ? "Lab" : "Teoría"})</option>`).join("")}</select></label>
         <label class="field col-span-2">Título<input class="input" name="title" required maxlength="120" placeholder="Ej: Certamen 2"></label>
@@ -1246,8 +1382,10 @@ async function agenda(v, arg) {
         <button class="btn-primary col-span-2">Agregar</button>
       </form>
     </section>
-    <section class="card mt-4"><h2 class="h2">Próximos</h2><ul class="divide-y divide-slate-100">${upcoming.map(item).join("") || `<li class="py-3 text-sm text-slate-400">Nada por ahora.</li>`}</ul></section>
-    ${past.length ? `<details class="card mt-4"><summary class="cursor-pointer font-semibold">Pasados (${past.length})</summary><ul class="divide-y divide-slate-100 opacity-70">${past.reverse().map(item).join("")}</ul></details>` : ""}`;
+    <div class="stack">
+    <section class="card"><h2 class="h2">Próximos</h2><ul class="divide-y divide-line">${upcoming.map(item).join("") || `<li class="py-3 text-sm text-muted">Nada por ahora.</li>`}</ul></section>
+    ${past.length ? `<details class="card group/pas"><summary class="flex min-h-11 items-center justify-between font-bold">Pasados (${past.length})${icon("down", 18, "group-open/pas:rotate-180")}</summary><ul class="divide-y divide-line">${past.reverse().map(item).join("")}</ul></details>` : ""}
+    </div></div>`;
   $("[data-cal]", v).onclick = () => calendarDialog();
   $("form", v).onsubmit = async (e) => {
     e.preventDefault();
@@ -1274,8 +1412,8 @@ const PHOENIX_PAGES = { asistencia: "/modulos/bitacora/alumnos/informacion/fx_in
 // detalle por ramo): { rows, titles, follow: [[fila del enlace, filas del detalle]] }. Seguirlos son muchas páginas, así
 // que se hace cada 12 h por navegador; entre medio va solo la lista. Los enlaces se siguen en un iframe oculto con la
 // página, para que corra el código del portal tal cual; el envío del formulario se intercepta y se hace con fetch.
-// Abre Faltapp con eso en el # (no viaja al servidor hasta importar), comprimido ("z" + base64url de deflate) si el
-// navegador puede: la oferta son cientos de KB de texto. La lectura la hace Faltapp (READERS): los arreglos
+// Abre Falven con eso en el # (no viaja al servidor hasta importar), comprimido ("z" + base64url de deflate) si el
+// navegador puede: la oferta son cientos de KB de texto. La lectura la hace Falven (READERS): los arreglos
 // llegan sin renovar el marcador. Respeta el charset de la página (Phoenix responde en latin-1).
 // Sin comentarios // adentro: va en una URL.
 async function grabPages(origin, pages) {
@@ -1416,68 +1554,70 @@ function similar(a, b) {
 
 const DEVICE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iphone"
   : /Android/.test(navigator.userAgent) ? "android" : "pc";
-const step = (n, html) => `<li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-indigo-600 text-sm font-bold text-white">${n}</span><div class="pt-0.5 text-sm leading-relaxed">${html}</div></li>`;
-const steps = (title, list) => `<h3 class="mt-5 font-semibold text-slate-900">${title}</h3><ol class="mt-3 space-y-4">${list.map((h, i) => step(i + 1, h)).join("")}</ol>`;
-const COPY = `<button data-copy class="btn-primary mt-2">Copiar código</button>`;
-const GO_PHOENIX = `<a href="${PHOENIX}" target="_blank" rel="noopener" class="btn mt-2">Abrir Phoenix</a>`;
+const step = (n, html) => `<li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-soft text-sm font-extrabold text-brand">${n}</span><div class="pt-0.5 text-sm leading-relaxed">${html}</div></li>`;
+const steps = (title, list) => `<h2 class="mt-6 font-display text-xl font-bold">${title}</h2><ol class="mt-3 space-y-4">${list.map((h, i) => step(i + 1, h)).join("")}</ol>`;
+const COPY = `<button data-copy class="btn-primary mt-2">${icon("copy", 17)}Copiar código</button>`;
+const GO_PHOENIX = `<a href="${PHOENIX}" target="_blank" rel="noopener" class="btn mt-2">Abrir Phoenix${icon("next", 17)}</a>`;
 const IN_PHOENIX = "Entra a Phoenix con tu cuenta (sirve cualquier página de Phoenix).";
-const CONFIRM = "Se abre Faltapp con tus faltas y tus notas. La primera vez revisa que cada ramo esté bien elegido y toca <b>Importar</b>; las siguientes se importa solo. ¡Listo!";
+const CONFIRM = "Se abre Falven con tus faltas y tus notas. La primera vez revisa que cada ramo esté bien elegido y toca <b>Importar</b>; las siguientes se importa solo. ¡Listo!";
 
 function importHelp(v) {
   const bm = "javascript:" + encodeURIComponent(`void (${grabPages})(${JSON.stringify(location.origin)}, ${JSON.stringify(PHOENIX_PAGES)})`);
   const guides = {
     pc: steps("Primera vez: guarda el botón", [
       "Muestra la barra de marcadores de tu navegador: presiona <b>Ctrl + Shift + B</b> (en Mac: <b>Cmd + Shift + B</b>). Aparece una barra debajo de la dirección.",
-      `Mantén apretado este botón con el mouse, arrástralo hasta esa barra y suéltalo ahí:<br><a data-bm href="${esc(bm)}" class="btn-primary mt-2">⤓ Importar a Faltapp</a>
-      <p class="mt-3 text-xs text-slate-500">¿No te deja arrastrarlo? Haz clic derecho en la barra → <b>Agregar página</b> (o <b>Agregar marcador</b>). Como nombre escribe <b>Faltapp</b> y en la dirección (URL) pega el código que copias aquí:</p>${COPY}`,
+      `Mantén apretado este botón con el mouse, arrástralo hasta esa barra y suéltalo ahí:<br><a data-bm href="${esc(bm)}" class="btn-primary mt-2">${icon("import", 17)}Importar a Falven</a>
+      <p class="mt-3 text-sm text-muted">¿No te deja arrastrarlo? Haz clic derecho en la barra → <b>Agregar página</b> (o <b>Agregar marcador</b>). Como nombre escribe <b>Falven</b> y en la dirección (URL) pega el código que copias aquí:</p>${COPY}`,
     ]) + steps("Cada vez que quieras actualizar tus faltas y notas", [
       `${IN_PHOENIX}<br>${GO_PHOENIX}`,
-      "Haz clic en <b>Importar a Faltapp</b> en la barra de marcadores.",
+      "Haz clic en <b>Importar a Falven</b> en la barra de marcadores.",
       CONFIRM,
     ]),
     android: steps("Primera vez: guarda el botón (en Chrome)", [
       `Toca este botón para copiar el código:<br>${COPY}`,
-      "En Chrome toca los <b>tres puntos ⋮</b> (arriba a la derecha) y luego la <b>estrella ☆</b>. Abajo aparece el aviso “Se agregó a favoritos”: toca <b>Editar</b>.<br><span class=\"text-xs text-slate-500\">Si el aviso se fue: ⋮ → Favoritos → toca ⋮ al lado del favorito → Editar.</span>",
-      "En <b>Nombre</b> escribe <b>Faltapp</b>. En <b>URL</b> borra todo, mantén el dedo presionado y toca <b>Pegar</b>. Vuelve atrás con la flecha ←: se guarda solo.",
+      "En Chrome toca los <b>tres puntos ⋮</b> (arriba a la derecha) y luego la <b>estrella</b>. Abajo aparece el aviso “Se agregó a favoritos”: toca <b>Editar</b>.<br><span class=\"text-sm text-muted\">Si el aviso se fue: ⋮ → Favoritos → toca ⋮ al lado del favorito → Editar.</span>",
+      "En <b>Nombre</b> escribe <b>Falven</b>. En <b>URL</b> borra todo, mantén el dedo presionado y toca <b>Pegar</b>. Vuelve atrás con la flecha: se guarda solo.",
     ]) + steps("Cada vez que quieras actualizar tus faltas y notas", [
       `En Chrome, ${IN_PHOENIX.charAt(0).toLowerCase() + IN_PHOENIX.slice(1)}<br>${GO_PHOENIX}`,
-      "Toca la barra de direcciones (donde va la página web), escribe <b>Faltapp</b> y toca el favorito con la estrella ☆ que aparece en la lista.<br><span class=\"text-xs text-slate-500\">Ojo: tiene que ser escribiéndolo en la barra. Si lo abres desde la lista de favoritos no funciona.</span>",
+      "Toca la barra de direcciones (donde va la página web), escribe <b>Falven</b> y toca el favorito con la estrella que aparece en la lista.<br><span class=\"text-sm text-muted\">Ojo: tiene que ser escribiéndolo en la barra. Si lo abres desde la lista de favoritos no funciona.</span>",
       CONFIRM,
     ]),
     iphone: steps("Primera vez: guarda el botón (en Safari)", [
       `Toca este botón para copiar el código:<br>${COPY}`,
       "Toca el botón <b>Compartir</b> (el cuadrado con una flecha hacia arriba) → <b>Agregar marcador</b> → <b>Guardar</b>.",
       "Toca el ícono de <b>marcadores</b> (el libro abierto) → <b>Editar</b> (abajo a la derecha) → toca el marcador que acabas de guardar.",
-      "Cambia el nombre por <b>Faltapp</b>. Toca la dirección de abajo, bórrala completa, mantén el dedo presionado y toca <b>Pegar</b>. Toca <b>OK</b>.",
+      "Cambia el nombre por <b>Falven</b>. Toca la dirección de abajo, bórrala completa, mantén el dedo presionado y toca <b>Pegar</b>. Toca <b>OK</b>.",
     ]) + steps("Cada vez que quieras actualizar tus faltas y notas", [
       `En Safari, ${IN_PHOENIX.charAt(0).toLowerCase() + IN_PHOENIX.slice(1)}<br>${GO_PHOENIX}`,
-      "Toca la barra de direcciones (donde va la página web), escribe <b>Faltapp</b> y toca el marcador que aparece en la lista.",
+      "Toca la barra de direcciones (donde va la página web), escribe <b>Falven</b> y toca el marcador que aparece en la lista.",
       CONFIRM,
     ]),
   };
   const tabs = { pc: "PC", android: "Android", iphone: "iPhone" };
   v.innerHTML = `
-    <h1 class="h1">Importar desde Phoenix</h1>
-    <p class="muted">Trae tus faltas y tus notas del registro oficial de la ULS sin anotarlas una por una. La primera vez guardas un botón en tu navegador (toma 1 minuto) y después basta con tocarlo estando en Phoenix.</p>
-    <p class="mt-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">¿Guardaste el botón antes del 23 de diciembre? Bórralo y guárdalo de nuevo: el nuevo también trae la oferta de ramos del próximo semestre, para armar tu horario.</p>
-    <section class="card mt-4">
-      <p class="text-sm font-medium text-slate-600">¿Desde dónde lo vas a usar?</p>
+    ${titulo("Importar desde Phoenix", { back: "inicio", desc: "Trae tus faltas y tus notas del registro oficial de la ULS sin anotarlas una por una. La primera vez guardas un botón en tu navegador (toma 1 minuto) y después basta con tocarlo estando en Phoenix." })}
+    <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[1.4fr_1fr] lg:gap-6">
+    <section class="card">
+      <h2 class="font-display text-xl font-bold">¿Desde dónde lo vas a usar?</h2>
       <div class="mt-2 grid grid-cols-3 gap-2">${Object.entries(tabs).map(([k, n]) => `
-        <button data-dev="${k}" aria-pressed="${k === DEVICE}" class="btn aria-pressed:border-indigo-600 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700">${n}</button>`).join("")}</div>
+        <button data-dev="${k}" aria-pressed="${k === DEVICE}" class="btn aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand">${n}</button>`).join("")}</div>
       ${Object.entries(guides).map(([k, html]) => `<div data-guide="${k}" class="${k === DEVICE ? "" : "hidden"}">${html}</div>`).join("")}
     </section>
-    <details class="card mt-4">
-      <summary class="cursor-pointer font-semibold">¿No funciona?</summary>
+    <div class="stack">
+    <section class="rounded-panel border border-line bg-soft p-4 lg:p-5"><h2 class="font-display text-xl font-bold">¿Guardaste el botón antes del 23 de diciembre?</h2><p class="muted mt-1">Bórralo y guárdalo de nuevo: el nuevo también trae la oferta de ramos del próximo semestre, para armar tu horario. Si se llama «Faltapp» y es posterior, sigue funcionando: solo cambió el nombre.</p></section>
+    <details class="card group/ayuda">
+      <summary class="flex min-h-11 items-center justify-between font-bold">¿No funciona?${icon("down", 18, "group-open/ayuda:rotate-180")}</summary>
       <ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
         <li>Tócalo estando en Phoenix con tu sesión iniciada (si se te cerró, vuelve a entrar).</li>
         <li>Si no pasa nada, el código no quedó pegado completo: repite el paso de pegar. Debe empezar con <b>javascript:</b></li>
         <li>En celular usa <b>Chrome</b> (Android) o <b>Safari</b> (iPhone). En otros navegadores puede no funcionar.</li>
-        <li>Si Faltapp cambió de dirección, borra el botón y guárdalo de nuevo.</li>
-        <li>¿Se importó a un ramo equivocado? <button data-forget class="font-medium text-indigo-600 underline">Volver a elegir los ramos</button> y vuelve a tocar el marcador.</li>
+        <li>Si Falven cambió de dirección, borra el botón y guárdalo de nuevo.</li>
+        <li>¿Se importó a un ramo equivocado? <button data-forget class="font-bold text-brand underline">Volver a elegir los ramos</button> y vuelve a tocar el marcador.</li>
       </ul>
-      <label class="field mt-3">Código del botón (por si el botón Copiar no funciona)<textarea readonly rows="3" class="input font-mono text-xs">${esc(bm)}</textarea></label>
+      <label class="field mt-3">Código del botón (por si el botón Copiar no funciona)<textarea readonly rows="3" class="input font-mono text-sm">${esc(bm)}</textarea></label>
     </details>
-    <p class="muted mt-4 text-center">¿Prefieres no hacerlo? En <a href="#inicio" class="font-medium text-indigo-600">Inicio</a> marcas tus faltas con un toque.</p>`;
+    <p class="muted">¿Prefieres no hacerlo? En <a href="#inicio" class="font-bold text-brand">Inicio</a> marcas tus faltas con un toque.</p>
+    </div></div>`;
   $$("[data-dev]", v).forEach((b) => (b.onclick = () => {
     $$("[data-dev]", v).forEach((x) => x.setAttribute("aria-pressed", x === b));
     $$("[data-guide]", v).forEach((g) => g.classList.toggle("hidden", g.dataset.guide !== b.dataset.dev));
@@ -1485,7 +1625,7 @@ function importHelp(v) {
   $("[data-forget]", v).onclick = () => { try { localStorage.removeItem(PMAP); } catch { /* sin storage */ } toast("La próxima vez te pregunto a qué ramo va cada uno"); };
   $("[data-bm]", v).onclick = (e) => { e.preventDefault(); toast("Arrástralo a la barra de marcadores: se usa estando en Phoenix"); };
   $$("[data-copy]", v).forEach((b) => (b.onclick = async () => {
-    try { await navigator.clipboard.writeText(bm); toast("Código copiado ✓"); } catch {
+    try { await navigator.clipboard.writeText(bm); toast("Código copiado"); } catch {
       $("details", v).open = true; $("textarea", v).select(); toast("No se pudo copiar: mantén presionado el código de abajo y cópialo", true);
     }
   }));
@@ -1555,26 +1695,26 @@ async function importar(v, arg) {
     location.hash = items.length ? "#inicio" : "#notas";
   };
   if (rows.every(known) && rows.some((x) => map[x.key])) return run((x) => map[x.key]);
-  document.title = "Elige tus ramos · Faltapp"; // la extensión de Chrome ve que hay que elegir y muestra la pestaña
+  document.title = "Elige tus ramos · Falven"; // la extensión de Chrome ve que hay que elegir y muestra la pestaña
 
   const li = (x, i, title, sub) => `
       <li class="py-3">
-        <div class="font-medium leading-tight">${title}</div>
-        <div class="text-xs ${sub[1] ? "text-red-600" : "text-slate-500"}">${sub[0]}</div>
+        <div class="font-bold leading-tight">${title}</div>
+        <div class="text-sm ${sub[1] ? "text-bad" : "text-muted"}">${sub[0]}</div>
         <select class="input" data-row="${i}" aria-label="${esc(x.r ? `${x.r.name} ${x.r.section}` : x.rs[0].name)}"><option value="">No importar</option>${x.opts.map(([id, n]) => `
           <option value="${id}" ${(known(x) ? map[x.key] : x.best) === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
       </li>`;
-  const list = (title, html) => html && `${rowsA.length && rowsN.length ? `<h2 class="h2 mt-5">${title}</h2>` : ""}<ul class="card mt-2 divide-y divide-fg/10 !py-0">${html}</ul>`;
+  const list = (title, html) => html && `${rowsA.length && rowsN.length ? `<h2 class="h2 mt-5">${title}</h2>` : ""}<ul class="card mt-2 divide-y divide-line !py-0">${html}</ul>`;
   v.innerHTML = `
-    <h1 class="h1">Importar desde Phoenix</h1>
-    <p class="muted">Revisa a qué ramo corresponde cada uno. La próxima vez se importa directo, sin preguntar.</p>
-    ${list("Faltas", rowsA.map((x, i) => li(x, i, `${esc(x.r.name)} <span class="text-xs text-slate-500">${esc(x.r.section)}</span>`,
+    ${titulo("Importar desde Phoenix", { back: "inicio", desc: "Revisa a qué ramo corresponde cada uno. La próxima vez se importa directo, sin preguntar." })}
+    <div class="max-w-2xl">
+    ${list("Faltas", rowsA.map((x, i) => li(x, i, `${esc(x.r.name)} <span class="text-sm text-muted">${esc(x.r.section)}</span>`,
       [x.r.absent.length ? `Faltas: ${esc(x.r.absent.map(shortDate).join(", "))} · ${x.r.present.length} asistencia${x.r.present.length === 1 ? "" : "s"}` : `Sin faltas · ${x.r.present.length} asistencia${x.r.present.length === 1 ? "" : "s"}`, x.r.absent.length])).join(""))}
     ${list("Notas", rowsN.map((x, i) => {
       const its = phoenixItems(x.rs).items, con = its.filter((e) => e.grade != null);
       return li(x, rowsA.length + i, esc(x.rs[0].name), [`${its.length} evaluacion${its.length === 1 ? "" : "es"} · ${con.length ? `notas: ${con.map((e) => nota(e.grade)).join(", ")}` : "sin notas aún"}`]);
     }).join(""))}
-    <button data-import class="btn-primary mt-4 w-full">Importar</button>`;
+    <button data-import class="btn-primary mt-4 w-full">Importar</button></div>`;
   $("[data-import]", v).onclick = async () => {
     const pick = Object.fromEntries($$("select[data-row]", v).map((s) => [rows[s.dataset.row].key, s.value]));
     try { localStorage.setItem(PMAP, JSON.stringify({ ...map, ...pick })); } catch { /* sin storage: se vuelve a preguntar */ }
@@ -1603,7 +1743,7 @@ async function enablePush() {
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
     await api("POST", "/push/subscribe", sub.toJSON());
     await api("POST", "/push/test");
-    toast("🔔 Notificaciones activadas");
+    toast("Notificaciones activadas");
   } catch (e) {
     console.warn(e);
     toast("No se pudieron activar en este navegador. Prueba con Chrome (o Safari en iPhone).", true);
@@ -1632,14 +1772,14 @@ async function syncPush() {
 }
 
 const PUSH_CARD = {
-  on: `<p class="text-sm">✅ Activadas en este dispositivo.</p>
+  on: `<p class="flex items-center gap-1.5 text-sm">${icon("check", 18, "text-brand")}Activadas en este dispositivo.</p>
     <div class="mt-3 flex flex-wrap gap-2"><button data-push-test class="btn">Enviar una de prueba</button><button data-push-off class="btn">Desactivar</button></div>`,
   off: `<p class="muted">Te avisamos de pruebas, de cuando te quedan pocas faltas y de tus amigos, y cada tarde con clases te preguntamos si faltaste.</p>
     <button data-push-on class="btn-primary mt-3">Activar notificaciones</button>`,
-  denied: `<p class="text-sm text-red-600">Las bloqueaste para Faltapp. Para activarlas: toca el candado 🔒 junto a la dirección → <b>Notificaciones</b> → <b>Permitir</b>, y recarga la página.</p>`,
-  ios: `<p class="text-sm">En iPhone los avisos solo funcionan si agregas Faltapp a tu pantalla de inicio:</p>
+  denied: `<p class="text-sm text-bad">Las bloqueaste para Falven. Para activarlas: toca el candado junto a la dirección → <b>Notificaciones</b> → <b>Permitir</b>, y recarga la página.</p>`,
+  ios: `<p class="text-sm">En iPhone los avisos solo funcionan si agregas Falven a tu pantalla de inicio:</p>
     <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm"><li>En Safari toca <b>Compartir</b> (el cuadrado con una flecha hacia arriba).</li>
-    <li>Toca <b>Agregar a inicio</b> y luego <b>Agregar</b>.</li><li>Abre Faltapp desde el ícono nuevo, inicia sesión y vuelve aquí para activarlas.</li></ol>`,
+    <li>Toca <b>Agregar a inicio</b> y luego <b>Agregar</b>.</li><li>Abre Falven desde el ícono nuevo, inicia sesión y vuelve aquí para activarlas.</li></ol>`,
   no: `<p class="muted">Este navegador no permite notificaciones. Prueba con Chrome (o Safari en iPhone).</p>`,
 };
 const bindPush = (v) => {
@@ -1657,16 +1797,16 @@ function applyTheme() {
   const t = store.get("theme");
   if (t) document.documentElement.dataset.theme = t;
   else delete document.documentElement.dataset.theme;
-  $('meta[name="theme-color"]').content = (t || (DARK_OS.matches ? "dark" : "light")) === "dark" ? "#0a0118" : "#f6f4fb";
+  $('meta[name="theme-color"]').content = (t || (DARK_OS.matches ? "dark" : "light")) === "dark" ? "#0f1727" : "#f4f7fc";
 }
 DARK_OS.addEventListener("change", applyTheme);
 applyTheme();
 const themeCard = () => {
   const cur = store.get("theme") || "auto";
   return `
-    <section class="card mt-4"><h2 class="h2">🌗 Apariencia</h2>
-      <div class="mt-3 grid grid-cols-3 rounded-full border border-fg/10 bg-surface p-1 text-sm font-medium">${Object.entries(THEMES).map(([k, l]) => `
-        <button data-theme-pick="${k}" aria-pressed="${cur === k}" class="rounded-full py-2 ${cur === k ? "bg-indigo-500 text-white" : ""}">${l}</button>`).join("")}</div>
+    <section class="card"><h2 class="h3">${icon("appearance", 21)}Apariencia</h2>
+      <div class="mt-3 flex flex-wrap gap-2">${Object.entries(THEMES).map(([k, l]) => `
+        <button data-theme-pick="${k}" aria-pressed="${cur === k}" class="${cur === k ? "btn-primary" : "btn"}">${{ light: icon("sun"), dark: icon("moon") }[k] || ""}${l}</button>`).join("")}</div>
       <p class="muted mt-2">Automático usa el modo claro u oscuro de tu dispositivo.</p>
     </section>`;
 };
@@ -1676,8 +1816,7 @@ const bindTheme = (v) => $$("[data-theme-pick]", v).forEach((b) => (b.onclick = 
     applyTheme();
     $$("[data-theme-pick]", v).forEach((x) => {
       x.setAttribute("aria-pressed", x === b);
-      x.classList.toggle("bg-indigo-500", x === b);
-      x.classList.toggle("text-white", x === b);
+      x.className = x === b ? "btn-primary" : "btn";
     });
   };
   // cambio con fundido suave donde el navegador lo permite
@@ -1748,21 +1887,21 @@ const ORDEN = {
 function grillaSemana(combo, quien) {
   const sab = combo.some((x) => x.bl.some((b) => b.d === 5)), dias = sab ? 6 : 5, ini = 480, fin = 1215, k = 0.82;
   const horas = Array.from({ length: 13 }, (_, i) => (8 + i) * 60);
-  const col = (inner) => `<div class="relative border-l border-fg/10" style="height:${(fin - ini) * k}px">${inner}</div>`;
-  const lineas = horas.map((m) => `<div class="absolute inset-x-0 border-t border-dashed border-fg/10" style="top:${(m - ini) * k}px"></div>`).join("");
+  const col = (inner) => `<div class="relative border-l border-line" style="height:${(fin - ini) * k}px">${inner}</div>`;
+  const lineas = horas.map((m) => `<div class="absolute inset-x-0 border-t border-dashed border-line" style="top:${(m - ini) * k}px"></div>`).join("");
   const iniciales = (u) => u.display_name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-  return `<div class="grid min-w-[540px] overflow-hidden rounded-2xl border border-fg/10" style="grid-template-columns:44px repeat(${dias},minmax(0,1fr))">
-    <div></div>${DAYS.slice(0, dias).map((d) => `<div class="border-b border-fg/10 py-1.5 text-center text-xs font-semibold">${d}</div>`).join("")}
-    ${col(horas.map((m) => `<span class="absolute right-1 -translate-y-1/2 text-[11px] text-slate-500" style="top:${Math.max(8, (m - ini) * k)}px">${hhmm(m)}</span>`).join(""))}
+  return `<div class="grid min-w-[540px] overflow-hidden rounded-control border border-line" style="grid-template-columns:44px repeat(${dias},minmax(0,1fr))">
+    <div></div>${DAYS.slice(0, dias).map((d) => `<div class="border-b border-line py-1.5 text-center text-sm font-bold">${d}</div>`).join("")}
+    ${col(horas.map((m) => `<span class="absolute right-1 -translate-y-1/2 text-[11px] text-muted" style="top:${Math.max(8, (m - ini) * k)}px">${hhmm(m)}</span>`).join(""))}
     ${DAYS.slice(0, dias).map((_, d) => {
       const del = combo.flatMap((x) => x.bl.filter((b) => b.d === d).map((b) => ({ x, b })));
       return col(lineas + del.map(({ x, b }) => {
         // los que se pisan van lado a lado; shortcut: carriles por grupo de choque, una cadena de 3+ topes puede montarse un poco
         const pisa = del.filter((o) => o.b.i < b.f && b.i < o.b.f), n = pisa.length, j = pisa.findIndex((o) => o.b === b);
         const amigos = quien(x.id), t = x.sec[0], otros = pisa.filter((o) => o.b !== b).map((o) => o.x.course.name);
-        return `<div data-bloque="${esc(x.id)}" ${n > 1 ? "data-tope" : ""} class="absolute overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${n > 1 ? "border-2 border-rose-500" : ""} ${t === "L" ? "border-amber-200 bg-amber-50" : t === "E" ? "border-sky-200 bg-sky-50" : "border-indigo-200 bg-indigo-50"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px;left:calc(${(100 * j) / n}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${otros.length ? " · tope con " + otros.join(", ") : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
-        <b class="line-clamp-2 font-semibold">${esc(x.course.name)}</b><span class="text-slate-500">${esc(x.sec)}${x.room ? " · " + esc(x.room) : ""}</span>
-        ${amigos.length ? `<span class="absolute right-0.5 top-0.5 flex flex-col gap-0.5">${amigos.map((u) => `<span class="grid h-4 min-w-4 place-items-center rounded-full bg-indigo-500 px-1 text-[9px] font-bold text-white">${esc(iniciales(u))}</span>`).join("")}</span>` : ""}
+        return `<div data-bloque="${esc(x.id)}" ${n > 1 ? "data-tope" : ""} class="absolute overflow-hidden rounded-control border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${n > 1 ? "border-2 border-bad" : ""} ${n > 1 ? "bg-bad-soft" : t === "L" ? "border-lab bg-lab-soft" : t === "E" ? "border-line bg-canvas" : "border-brand/30 bg-soft"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px;left:calc(${(100 * j) / n}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${otros.length ? " · tope con " + otros.join(", ") : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
+        <b class="line-clamp-2 font-bold">${esc(x.course.name)}</b><span class="text-muted">${esc(x.sec)}${x.room ? " · " + esc(x.room) : ""}</span>
+        ${amigos.length ? `<span class="absolute right-0.5 top-0.5 flex flex-col gap-0.5">${amigos.map((u) => `<span class="grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-bold text-on-brand">${esc(iniciales(u))}</span>`).join("")}</span>` : ""}
       </div>`;
       }).join(""));
     }).join("")}
@@ -1773,8 +1912,8 @@ async function armar(v) {
   const { offer, plan, friends } = await api("GET", "/offers/current");
   if (!offer) {
     v.innerHTML = `
-      <h1 class="h1">Próximo semestre</h1>
-      <section class="card mt-4 space-y-2">
+      ${titulo("Próximo semestre", { back: "horario" })}
+      <section class="card max-w-2xl space-y-2">
         <p>Aquí armas tu horario con la oferta académica de Phoenix: todas las combinaciones de secciones que no chocan, y en cuáles coincides con tus amigos.</p>
         <p class="muted">${ME.career ? "Todavía nadie de tu carrera trajo la oferta. Llega sola cuando alguien importa desde Phoenix con la extensión o con el marcador (si tu marcador es antiguo, vuelve a guardarlo desde Importar)." : "Primero importa desde Phoenix: así sabemos tu carrera y traemos su oferta."}</p>
         <a href="#importar" class="btn-primary">Importar de Phoenix</a>
@@ -1791,18 +1930,17 @@ async function armar(v) {
   const porNivel = offer.courses.reduce((m, c) => ((m[c.level] ||= []).push(c), m), {});
 
   v.innerHTML = `
-    <h1 class="h1">Próximo semestre</h1>
-    <p class="muted">${esc(semestreDe(offer.term))} · oferta de Phoenix del ${shortDate(String(offer.updated_at).slice(0, 10))}. Marca solo los ramos que vas a tomar: aparecen todas las combinaciones de secciones sin topes, con una teoría, un laboratorio y un ejercicio por ramo. Si vas a tomar un ramo aunque choque con otro, márcale «Puede chocar».</p>
-    <div class="mt-4 grid gap-4">
+    ${titulo("Próximo semestre", { back: "horario", desc: `${esc(semestreDe(offer.term))} · oferta de Phoenix del ${shortDate(String(offer.updated_at).slice(0, 10))}. Marca solo los ramos que vas a tomar: aparecen todas las combinaciones de secciones sin topes, con una teoría, un laboratorio y un ejercicio por ramo. Si vas a tomar un ramo aunque choque con otro, márcale «Puede chocar».` })}
+    <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(255px,.56fr)_minmax(0,1.44fr)] xl:gap-6">
       <section class="card !py-2" aria-label="Ramos de la oferta">${Object.entries(porNivel).map(([lv, cs]) => `
-        <details class="border-b border-fg/10 last:border-0" data-nivel="${esc(lv)}" ${cs.some((c) => st.sel.includes(c.code)) || (!st.sel.length && /º$/.test(lv)) ? "open" : ""}>
-          <summary class="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">${esc(nivel(lv))}<span class="ml-auto text-xs font-normal text-slate-500" data-cuenta></span></summary>
-          ${cs.map((c) => `<div class="flex items-start gap-2 py-1.5"><label class="flex flex-1 cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" data-ramo="${esc(c.code)}" ${st.sel.includes(c.code) ? "checked" : ""}>
-            <span>${esc(c.name)}<span class="block text-xs text-slate-500">${c.sections.map((x) => esc(x.sec)).join(" · ")}</span></span></label>
-            <label class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-fg/10 px-2.5 py-1 text-xs ${st.sel.includes(c.code) ? "" : "hidden"}" data-choca-de="${esc(c.code)}"><input type="checkbox" class="accent-rose-600" data-choca="${esc(c.code)}" ${st.choca.includes(c.code) ? "checked" : ""}>Puede chocar</label></div>`).join("")}
+        <details class="group/niv border-b border-line last:border-0" data-nivel="${esc(lv)}" ${cs.some((c) => st.sel.includes(c.code)) || (!st.sel.length && /º$/.test(lv)) ? "open" : ""}>
+          <summary class="flex min-h-11 items-center gap-2 text-sm font-extrabold">${esc(nivel(lv))}<span class="ml-auto text-muted" data-cuenta></span>${icon("down", 16, "text-muted group-open/niv:rotate-180")}</summary>
+          ${cs.map((c) => `<div class="flex items-start gap-2 py-1.5"><label class="flex flex-1 cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-brand" data-ramo="${esc(c.code)}" ${st.sel.includes(c.code) ? "checked" : ""}>
+            <span>${esc(c.name)}<span class="block text-sm text-muted">${c.sections.map((x) => esc(x.sec)).join(" · ")}</span></span></label>
+            <label class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-sm ${st.sel.includes(c.code) ? "" : "hidden"}" data-choca-de="${esc(c.code)}"><input type="checkbox" class="accent-bad" data-choca="${esc(c.code)}" ${st.choca.includes(c.code) ? "checked" : ""}>Puede chocar</label></div>`).join("")}
         </details>`).join("")}
       </section>
-      <section class="min-w-0" data-resultado aria-live="polite"></section>
+      <section class="card" data-resultado aria-live="polite"></section>
     </div>`;
 
   const cuentas = () => $$("[data-nivel]", v).forEach((d) => {
@@ -1815,10 +1953,10 @@ async function armar(v) {
     combos.sort((ORDEN[st.orden] || ORDEN.ventanas)[0]);
     st.idx = Math.min(st.idx, Math.max(0, combos.length - 1));
     guardar();
-    if (!st.sel.length) { out.innerHTML = `<div class="card text-center text-slate-500">Marca tus ramos y aquí aparece tu semana.</div>`; return; }
+    if (!st.sel.length) { out.innerHTML = `<div class="py-6 text-center text-muted">Marca tus ramos y aquí aparece tu semana.</div>`; return; }
     if (!combos.length) {
       const topes = gs.flatMap((a, i) => gs.slice(i + 1).filter((b) => b.c !== a.c && a.secs.every((x) => b.secs.every((y) => choque(x.bl, y.bl)))).map((b) => [a, b]));
-      out.innerHTML = `<div class="card"><h2 class="h2">Ningún horario calza</h2><p class="muted mt-1">${topes.length ? "Estos ramos chocan en todas sus secciones:" : "Chocan entre varios a la vez: prueba quitando uno."} Si igual vas a tomar los dos, márcale «Puede chocar» a uno.</p>
+      out.innerHTML = `<div><h2 class="h2">Ningún horario calza</h2><p class="muted mt-1">${topes.length ? "Estos ramos chocan en todas sus secciones:" : "Chocan entre varios a la vez: prueba quitando uno."} Si igual vas a tomar los dos, márcale «Puede chocar» a uno.</p>
         <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">${topes.map(([a, b]) => `<li>${esc(a.c.name)} (${TIPO[a.t]}) con ${esc(b.c.name)} (${TIPO[b.t]})</li>`).join("")}</ul></div>`;
       return;
     }
@@ -1827,28 +1965,28 @@ async function armar(v) {
     const varios = new Set(gs.filter((g) => g.secs.length > 1).map((g) => g.c.code + g.t));
     out.innerHTML = `
       <div class="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 class="font-display text-2xl font-bold" data-cuantos>${combos.length}${combos.length >= 5000 ? "+" : ""} horario${combos.length > 1 ? "s" : ""} posible${combos.length > 1 ? "s" : ""}</h2>
-          <p class="muted">Opción ${st.idx + 1}: ${m.dias} días · ${m.ventanas} ventana${m.ventanas === 1 ? "" : "s"} · de ${hhmm(m.entrada)} a ${hhmm(m.salida)}${friends.length ? ` · ${k} con amigos` : ""}${m.topes ? ` · <b class="text-rose-600" data-topes>${m.topes} tope${m.topes > 1 ? "s" : ""}</b>` : ""}</p></div>
+        <div><h2 class="h2" data-cuantos>${combos.length}${combos.length >= 5000 ? "+" : ""} horario${combos.length > 1 ? "s" : ""} posible${combos.length > 1 ? "s" : ""}</h2>
+          <p class="muted">Opción ${st.idx + 1}: ${m.dias} días · ${m.ventanas} ventana${m.ventanas === 1 ? "" : "s"} · de ${hhmm(m.entrada)} a ${hhmm(m.salida)}${friends.length ? ` · ${k} con amigos` : ""}${m.topes ? ` · <b class="text-bad" data-topes>${m.topes} tope${m.topes > 1 ? "s" : ""}</b>` : ""}</p></div>
         <label class="field w-full sm:w-56">Ordenar por<select class="input" data-orden>${Object.entries(ORDEN).filter(([o]) => (o !== "amigos" || friends.length) && (o !== "topes" || conTopes)).map(([o, [, l]]) => `<option value="${o}" ${o === st.orden ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div>
       <div class="mt-3 flex items-center gap-2">
-        <button class="btn" data-mover="-1" ${combos.length < 2 ? "disabled" : ""}>Anterior</button>
-        <span class="min-w-[5.5em] text-center text-sm font-medium">${st.idx + 1} de ${combos.length}</span>
-        <button class="btn" data-mover="1" ${combos.length < 2 ? "disabled" : ""}>Siguiente</button>
+        <button class="btn-icon" aria-label="Anterior" data-mover="-1" ${combos.length < 2 ? "disabled" : ""}>${icon("prev")}</button>
+        <span class="min-w-[5.5em] text-center text-sm font-bold">${st.idx + 1} de ${combos.length}</span>
+        <button class="btn-icon" aria-label="Siguiente" data-mover="1" ${combos.length < 2 ? "disabled" : ""}>${icon("next")}</button>
       </div>
       <div class="mt-3 overflow-x-auto">${grillaSemana(c, quien)}</div>
       <div class="mt-3 grid gap-2 sm:grid-cols-2">
-        <button class="btn-primary" data-elegir ${mia ? "disabled" : ""}>${mia ? "✓ Es tu elección" : "Elegir esta opción"}</button>
+        <button class="btn-primary" data-elegir ${mia ? "disabled" : ""}>${mia ? `${icon("check")}Es tu elección` : "Elegir esta opción"}</button>
         <button class="btn" data-crear>Crear semestre con este horario</button>
       </div>
-      <p class="muted mt-1">${mia ? "Tus amigos ven esta opción." : "Al elegirla, tus amigos de Faltapp la ven y pueden coincidir contigo."}</p>
-      ${friends.length ? `<section class="card mt-4"><h2 class="h2">Lo que eligieron tus amigos</h2><ul class="mt-2 divide-y divide-fg/10">${friends.map((f) => {
+      <p class="muted mt-1">${mia ? "Tus amigos ven esta opción." : "Al elegirla, tus amigos de Falven la ven y pueden coincidir contigo."}</p>
+      ${friends.length ? `<section class="mt-5 border-t border-line pt-4"><h2 class="h3">Lo que eligieron tus amigos</h2><ul class="mt-2 divide-y divide-line">${friends.map((f) => {
         const n = c.filter((x) => f.sections.includes(x.id)).length;
-        return `<li class="flex items-center gap-2 py-2 text-sm">${avatar(f, "sm")}<span class="flex-1">${esc(f.display_name)}</span><span class="text-slate-500">${n ? `${n} clase${n > 1 ? "s" : ""} juntos` : "Sin clases juntos"}</span></li>`;
+        return `<li class="flex items-center gap-2 py-2 text-sm">${avatar(f, "sm")}<span class="flex-1">${esc(f.display_name)}</span><span class="text-muted">${n ? `${n} clase${n > 1 ? "s" : ""} juntos` : "Sin clases juntos"}</span></li>`;
       }).join("")}</ul></section>` : ""}
-      ${combos.length > 1 ? `<section class="card mt-4 overflow-x-auto"><h2 class="h2">Todas las opciones${combos.length > 30 ? " (primeras 30)" : ""}</h2>
-        <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-500"><tr><th class="py-1">#</th><th>Días</th><th>Ventanas</th><th>Horario</th>${friends.length ? "<th>Amigos</th>" : ""}${conTopes ? "<th>Topes</th>" : ""}<th>Lo que cambia</th></tr></thead>
-        <tbody>${combos.slice(0, 30).map((o, i) => `<tr data-opcion="${i}" class="cursor-pointer border-t border-fg/10 ${i === st.idx ? "bg-indigo-50" : ""}"><td class="py-1.5">${i + 1}${o.id === saved ? " ✓" : ""}</td><td>${o.m.dias}</td><td>${o.m.ventanas}</td><td>${hhmm(o.m.entrada)}–${hhmm(o.m.salida)}</td>${friends.length ? `<td>${o.k}</td>` : ""}${conTopes ? `<td class="${o.m.topes ? "font-semibold text-rose-600" : ""}">${o.m.topes}</td>` : ""}
+      ${combos.length > 1 ? `<section class="mt-5 overflow-x-auto border-t border-line pt-4"><h2 class="h3">Todas las opciones${combos.length > 30 ? " (primeras 30)" : ""}</h2>
+        <table class="mt-2 w-full text-sm"><thead class="text-left text-sm text-muted"><tr><th class="py-1">#</th><th>Días</th><th>Ventanas</th><th>Horario</th>${friends.length ? "<th>Amigos</th>" : ""}${conTopes ? "<th>Topes</th>" : ""}<th>Lo que cambia</th></tr></thead>
+        <tbody>${combos.slice(0, 30).map((o, i) => `<tr data-opcion="${i}" class="cursor-pointer border-t border-line ${i === st.idx ? "bg-soft" : ""}"><td class="py-1.5">${i + 1}${o.id === saved ? icon("check", 15, "ml-1 inline text-brand") : ""}</td><td>${o.m.dias}</td><td>${o.m.ventanas}</td><td>${hhmm(o.m.entrada)}–${hhmm(o.m.salida)}</td>${friends.length ? `<td>${o.k}</td>` : ""}${conTopes ? `<td class="${o.m.topes ? "font-bold text-bad" : ""}">${o.m.topes}</td>` : ""}
           <td>${esc(o.c.filter((x) => varios.has(x.course.code + x.sec[0])).map((x) => `${x.course.name.split(" ").slice(0, 3).join(" ")} ${x.sec}`).join(" · ") || "—")}</td></tr>`).join("")}</tbody></table></section>` : ""}`;
     $("[data-orden]", out).onchange = (e) => { st.orden = e.target.value; st.idx = 0; pintar(); };
     $$("[data-mover]", out).forEach((b) => (b.onclick = () => { st.idx = (st.idx + Number(b.dataset.mover) + combos.length) % combos.length; pintar(); }));
@@ -1922,18 +2060,20 @@ async function render() {
   const route = routes[name] ? name : token ? "inicio" : "login";
   if (!token && !PUBLIC.includes(route)) { location.hash = "#login"; return; }
   if (token && route === "login") { location.hash = "#inicio"; return; }
-  $("#nav").classList.toggle("hidden", !token);
-  $$("#nav [data-route]").forEach((a) => a.classList.toggle("text-indigo-600", a.dataset.route === route));
+  document.body.toggleAttribute("data-sesion", !!token);
+  const seccion = { armar: "horario", semestre: "inicio", importar: "inicio" }[route] || route; // pantallas que cuelgan de una del menú
+  $$("#nav [data-route]").forEach((a) => a.dataset.route === seccion ? a.setAttribute("aria-current", a.dataset.route === route ? "page" : "true") : a.removeAttribute("aria-current"));
   const v = $("#view"), changed = route !== shown, seq = ++renderSeq;
   // entre pestañas de la barra, la nueva pantalla entra desde el lado de la pestaña tocada; si no, entra desde abajo
   const order = $$("#nav [data-route]").map((a) => a.dataset.route), a = order.indexOf(shown), b = order.indexOf(route);
   const dir = a < 0 || b < 0 ? "" : b < a ? "-l" : b > a ? "-r" : "";
-  document.title = "Faltapp";
+  document.title = "Falven";
   // respuesta al tiro al tocar: la pantalla anterior se corre hacia el otro lado y se desenfoca mientras carga la nueva
   if (changed && shown) { v.classList.remove("leaving", "leaving-l", "leaving-r"); v.classList.add("leaving" + dir); }
   try {
     if (token) ME = await api("GET", "/me"); // con copia guardada no espera, y así sigue lo que diga el servidor
-    $("#hdr").innerHTML = ME ? `<a href="#perfil" class="flex items-center gap-2 opacity-95">${avatar(ME, "sm")}@${esc(ME.username)}</a>` : "";
+    $("#hdr").innerHTML = ME ? `<a href="#perfil" aria-label="Tu perfil" class="block rounded-full">${avatar(ME)}</a>` : "";
+    $("#me").innerHTML = ME ? `<a href="#perfil" class="flex min-h-11 items-center gap-2.5 rounded-control p-1 text-sm leading-tight hover:bg-soft">${avatar(ME)}<span class="min-w-0 break-words"><b class="block font-extrabold">${esc(ME.display_name)}</b><span class="text-muted">@${esc(ME.username)}</span></span></a>` : "";
     // cada pantalla se arma aparte y entra solo si sigue siendo la última pedida: una más lenta no pisa a la nueva
     const box = document.createElement("div");
     await routes[route](box, arg);

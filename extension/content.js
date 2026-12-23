@@ -1,5 +1,5 @@
 // Corre en cada página de Phoenix. Como el marcador, solo COPIA las páginas (filas de tablas: clases de la fila y por
-// celda [texto, clases de la celda y sus íconos, colspan, 1 si trae otra tabla]); la lectura la hace Faltapp.
+// celda [texto, clases de la celda y sus íconos, colspan, 1 si trae otra tabla]); la lectura la hace Falven.
 // Una página con etiqueta ([dirección, "Etiqueta"]) copia solo esa fila: nada más de la página. Con un tercer valor true
 // también sigue sus enlaces (la oferta: un detalle por ramo), cada 12 h; eso lo hace oferta.js en el mundo de la página.
 const PAGES = { asistencia: "/modulos/bitacora/alumnos/informacion/fx_informacion_asistencia.php", notas: "/modulos/bitacora/alumnos/informacion/fx_informacion_nota.php",

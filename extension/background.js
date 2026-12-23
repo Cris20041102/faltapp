@@ -1,4 +1,4 @@
-// Abre Faltapp en una pestaña de fondo con lo copiado de Phoenix: si los ramos ya están emparejados se importa solo y la
+// Abre Falven en una pestaña de fondo con lo copiado de Phoenix: si los ramos ya están emparejados se importa solo y la
 // pestaña se cierra; si hay que elegir ramos o iniciar sesión, la muestra.
 const FALTAPP = "https://faltapp.appscristianrojo.cl";
 const EVERY = 30 * 60e3; // como mucho una importación cada 30 min (cada página de Phoenix vuelve a avisar)
@@ -40,7 +40,7 @@ async function importInBackground({ portal, pages }) {
     if (/^#(inicio|notas|armar)/.test(hash)) {
       await chrome.tabs.remove(tab.id);
       chrome.action.setBadgeText({ text: "✓" });
-      chrome.action.setTitle({ title: `Faltapp: importado de Phoenix a las ${new Date().toTimeString().slice(0, 5)}` });
+      chrome.action.setTitle({ title: `Falven: importado de Phoenix a las ${new Date().toTimeString().slice(0, 5)}` });
       return;
     }
     if (hash.startsWith("#login") || t.title?.startsWith("Elige tus ramos")) break; // necesita al usuario

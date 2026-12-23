@@ -1,11 +1,11 @@
 {
-  "name": "Faltapp",
-  "short_name": "Faltapp",
+  "name": "Falven",
+  "short_name": "Falven",
   "description": "Calcula cuántas clases puedes faltar y coordina con tus amigos.",
   "start_url": "/#inicio",
   "display": "standalone",
-  "background_color": "#0a0118",
-  "theme_color": "#0a0118",
+  "background_color": "#172f50",
+  "theme_color": "#172f50",
   "lang": "es",
   "icons": [
     {

@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import router
 
-app = FastAPI(title="Faltapp")
+app = FastAPI(title="Falven")
 app.include_router(router)
 
 

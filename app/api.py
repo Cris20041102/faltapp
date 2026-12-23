@@ -198,7 +198,7 @@ mail_on = lambda: bool(os.environ.get("RESEND_API_KEY"))
 def send_mail(to: str, subject: str, text: str) -> None:
     httpx.post(os.environ.get("RESEND_URL", "https://api.resend.com/emails"), timeout=10,
                headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"},
-               json={"from": os.environ.get("MAIL_FROM", "Faltapp <faltapp@appscristianrojo.cl>"), "to": [to],
+               json={"from": os.environ.get("MAIL_FROM", "Falven <faltapp@appscristianrojo.cl>"), "to": [to],
                      "subject": subject, "text": text}).raise_for_status()
 
 
@@ -225,7 +225,7 @@ def notify(tasks: BackgroundTasks, db: Session, u: User, to: str | None, subject
 
 
 def notify_password(tasks: BackgroundTasks, db: Session, u: User) -> None:
-    notify(tasks, db, u, u.email, "Cambió la contraseña de tu cuenta de Faltapp",
+    notify(tasks, db, u, u.email, "Cambió la contraseña de tu cuenta de Falven",
            f"La contraseña de tu cuenta @{u.username} se acaba de cambiar y se cerraron las sesiones abiertas en otros aparatos.\n\n"
            f"Si no fuiste tú, entra a {PUBLIC_URL}, toca «¿Olvidaste tu contraseña?» y pon una nueva con el enlace que llega a este correo.")
 
@@ -260,8 +260,8 @@ def put_email(body: EmailIn, user: User = Depends(current_user), db: Session = D
         raise HTTPException(429, "Ya te enviamos varios correos. Revisa tu bandeja (y el spam) o prueba más tarde")
     link = f"{PUBLIC_URL}/#verificar/{make_link(user.id, 'verify', 24 * 60, email=body.email)}"
     try:
-        send_mail(body.email, "Confirma tu correo en Faltapp",
-                  f"Hola {user.display_name}:\n\nPara usar este correo como recuperación de tu cuenta @{user.username} en Faltapp, "
+        send_mail(body.email, "Confirma tu correo en Falven",
+                  f"Hola {user.display_name}:\n\nPara usar este correo como recuperación de tu cuenta @{user.username} en Falven, "
                   f"abre este enlace (vale por 24 horas):\n\n{link}\n\nSi no fuiste tú, ignora este mensaje.")
     except Exception as e:
         logging.getLogger("faltapp.mail").warning("correo no enviado: %s", e)
@@ -273,9 +273,9 @@ def put_email(body: EmailIn, user: User = Depends(current_user), db: Session = D
 def delete_email(tasks: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     old, user.email = user.email, None
     db.commit()
-    notify(tasks, db, user, old, "Se quitó el correo de recuperación de tu cuenta de Faltapp",
+    notify(tasks, db, user, old, "Se quitó el correo de recuperación de tu cuenta de Falven",
            f"Este correo ya no es el de recuperación de tu cuenta @{user.username}: lo quitaron desde el perfil.\n\n"
-           "Si no fuiste tú, entra a Faltapp y vuelve a agregarlo; si no puedes entrar, recupera tu cuenta con tu código de recuperación.")
+           "Si no fuiste tú, entra a Falven y vuelve a agregarlo; si no puedes entrar, recupera tu cuenta con tu código de recuperación.")
     return Response(status_code=204)
 
 
@@ -292,9 +292,9 @@ def verify_email(body: LinkIn, tasks: BackgroundTasks, db: Session = Depends(get
     old, user.email = user.email, data["email"]
     db.commit()
     if old != user.email:  # al correo anterior, sin decirle cuál es el nuevo
-        notify(tasks, db, user, old, "Cambió el correo de recuperación de tu cuenta de Faltapp",
+        notify(tasks, db, user, old, "Cambió el correo de recuperación de tu cuenta de Falven",
                f"El correo de recuperación de tu cuenta @{user.username} ya no es este: lo cambiaron por otro.\n\n"
-               "Si no fuiste tú, entra a Faltapp y revísalo en tu perfil; si no puedes entrar, recupera tu cuenta con tu código de recuperación.")
+               "Si no fuiste tú, entra a Falven y revísalo en tu perfil; si no puedes entrar, recupera tu cuenta con tu código de recuperación.")
     return {"email": user.email}
 
 
@@ -310,7 +310,7 @@ def forgot(body: ForgotIn, tasks: BackgroundTasks, db: Session = Depends(get_db)
     u = db.scalar(select(User).where((User.email if "@" in login else User.username) == login))
     if u and u.email and allow_mail(db, f"u{u.id}"):
         link = f"{PUBLIC_URL}/#restablecer/{make_link(u.id, 'reset', 30, ph=pw_mark(u))}"
-        tasks.add_task(mail_quietly, u.email, "Cambia tu contraseña de Faltapp",
+        tasks.add_task(mail_quietly, u.email, "Cambia tu contraseña de Falven",
                        f"Hola {u.display_name}:\n\nPara poner una contraseña nueva en tu cuenta @{u.username}, abre este enlace "
                        f"(vale por 30 minutos y sirve una sola vez):\n\n{link}\n\nSi no lo pediste, ignora este mensaje: tu contraseña sigue igual.")
     return {"ok": True}
@@ -728,9 +728,9 @@ def alertar_faltas(db: Session, user: User, antes: dict[int, tuple[str, int]]) -
         prev = antes.get(cid, (name, q))[1]
         if q >= prev or (q < 0 and prev < 0):
             continue
-        title, body = (f"⚠️ Te queda 1 falta en {name}", "Puedes faltar solo una vez más sin quedar bajo el mínimo.") if q == 1 else \
-            (f"🛑 No puedes faltar más a {name}", "Una falta más y quedas bajo el mínimo de asistencia.") if q == 0 else \
-            (f"❌ Reprobarías {name} por asistencia", "Con estas faltas quedas bajo el mínimo.") if q < 0 else (None, None)
+        title, body = (f"Te queda 1 falta en {name}", "Puedes faltar solo una vez más sin quedar bajo el mínimo.") if q == 1 else \
+            (f"No puedes faltar más a {name}", "Una falta más y quedas bajo el mínimo de asistencia.") if q == 0 else \
+            (f"Reprobarías {name} por asistencia", "Con estas faltas quedas bajo el mínimo.") if q < 0 else (None, None)
         if title:
             push.notify(db, [user.id], title, body, "/#inicio")
 
@@ -989,9 +989,9 @@ def add_friend(body: FriendIn, user: User = Depends(current_user), db: Session =
         db.add(f)
     db.commit()
     if f.status == "accepted":
-        push.notify(db, [other.id], f"🤝 {user.display_name} aceptó tu solicitud", "Ahora pueden coordinar qué días faltar.", "/#amigos")
+        push.notify(db, [other.id], f"{user.display_name} aceptó tu solicitud", "Ahora pueden coordinar qué días faltar.", "/#amigos")
     else:
-        push.notify(db, [other.id], f"👋 {user.display_name} quiere ser tu amigo", f"@{user.username} te envió una solicitud en Faltapp.", "/#amigos")
+        push.notify(db, [other.id], f"{user.display_name} quiere ser tu amigo", f"@{user.username} te envió una solicitud en Falven.", "/#amigos")
     return {"status": f.status}
 
 
@@ -1002,7 +1002,7 @@ def accept_friend(id: int, user: User = Depends(current_user), db: Session = Dep
         raise HTTPException(404, "No encontrado")
     f.status = "accepted"
     db.commit()
-    push.notify(db, [id], f"🤝 {user.display_name} aceptó tu solicitud", "Ahora pueden coordinar qué días faltar.", "/#amigos")
+    push.notify(db, [id], f"{user.display_name} aceptó tu solicitud", "Ahora pueden coordinar qué días faltar.", "/#amigos")
     return {"status": f.status}
 
 
@@ -1059,7 +1059,7 @@ def create_proposal(body: ProposalIn, today: date = Depends(today_param), user: 
                  members=[ProposalMember(user_id=user.id, status="accepted", marked=marked)] + [ProposalMember(user_id=i) for i in ids])
     db.add(p)
     db.commit()
-    push.notify(db, sorted(ids), f"📅 {user.display_name} te propone faltar el {fecha(body.date)}", body.note or "¿Te sumas?", "/#propuestas")
+    push.notify(db, sorted(ids), f"{user.display_name} te propone faltar el {fecha(body.date)}", body.note or "¿Te sumas?", "/#propuestas")
     warnings = warnings or prueba_warnings(db, user, body.date)
     for i in sorted(ids):
         u = db.get(User, i)
@@ -1091,7 +1091,7 @@ def respond_proposal(id: int, body: RespondIn, user: User = Depends(current_user
     m.status = "accepted" if body.accept else "rejected"
     db.commit()
     if body.accept and p.creator_id != user.id:
-        push.notify(db, [p.creator_id], f"✅ {user.display_name} se suma a faltar el {fecha(p.date)}", p.note or "Revisa quiénes van.", "/#propuestas")
+        push.notify(db, [p.creator_id], f"{user.display_name} se suma a faltar el {fecha(p.date)}", p.note or "Revisa quiénes van.", "/#propuestas")
     return {"warnings": warnings}
 
 
@@ -1113,7 +1113,7 @@ def delete_proposal(id: int, today: date = Depends(today_param), user: User = De
     db.delete(p)
     db.commit()
     if avisar:
-        push.notify(db, avisar, f"❌ {user.display_name} canceló la propuesta del {fecha(when)}",
+        push.notify(db, avisar, f"{user.display_name} canceló la propuesta del {fecha(when)}",
                     "Se quitaron las faltas que marcó para ese día." if when >= today else note or "Ya no va.", "/#propuestas")
     return Response(status_code=204)
 
@@ -1172,7 +1172,7 @@ def current_offer(user: User = Depends(current_user), db: Session = Depends(get_
     offers = db.scalars(select(Offer).where(Offer.career == user.career)).all() if user.career else []
     if not offers:
         return {"offer": None, "plan": None, "friends": []}
-    # shortcut: se distingue por nombre de carrera; dos universidades con la misma carrera en Faltapp necesitarían el portal del usuario
+    # shortcut: se distingue por nombre de carrera; dos universidades con la misma carrera en Falven necesitarían el portal del usuario
     o = max(offers, key=semestre_de)
     mine = db.get(PlanChoice, (user.id, o.id))
     friends = db.scalars(select(PlanChoice).where(PlanChoice.offer_id == o.id, PlanChoice.user_id.in_(friend_ids(db, user.id)))).all()
@@ -1240,7 +1240,7 @@ def calendar_ics(token: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "No encontrado")
     names = dict(db.execute(select(Course.id, Course.name).join(Semester).where(Semester.user_id == user.id)).all())
     stamp = now().strftime("%Y%m%dT%H%M%SZ")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Faltapp//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Faltapp",
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Falven//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Falven",
              "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"]
     for e in db.scalars(select(Event).where(Event.user_id == user.id).order_by(Event.date, Event.id)):
         if e.time:  # hora sin zona: el calendario la toma en la hora local del celular (la del lugar donde estudia)
@@ -1300,22 +1300,22 @@ def friend_ids(db: Session, uid: int) -> set[int]:
 def badges(db: Session, u: User, today: date) -> list[dict]:
     got = []
     if u.id <= 20:
-        got.append(("fundador", "🚀", "Fundador", "De los primeros 20 en Faltapp"))
+        got.append(("fundador", "Fundador", "De los primeros 20 en Falven"))
     if len(friend_ids(db, u.id)) >= 5:
-        got.append(("sociable", "🤝", "Sociable", "5 amigos o más"))
+        got.append(("sociable", "Sociable", "5 amigos o más"))
     s = active_semester(db, u)
     if s and s.courses:
         stats = calc.summarize(load_plan(db, s), today)["courses"]
         if today > s.start_date and all(c["reales"] == 0 for c in stats):
-            got.append(("perfecta", "⭐", "Asistencia perfecta", "Ninguna falta este semestre"))
+            got.append(("perfecta", "Asistencia perfecta", "Ninguna falta este semestre"))
         if all(c["quedan"] > 0 for c in stats):
-            got.append(("verde", "🟢", "Todo en verde", "Todavía puede faltar en todos sus ramos"))
+            got.append(("verde", "Todo en verde", "Todavía puede faltar en todos sus ramos"))
         if len(s.events) >= 3:
-            got.append(("planificador", "📅", "Planificador", "3 o más pruebas o entregas anotadas"))
+            got.append(("planificador", "Planificador", "3 o más pruebas o entregas anotadas"))
     if db.scalar(select(func.count()).select_from(ProposalMember).join(Proposal).where(
             Proposal.creator_id == u.id, ProposalMember.user_id != u.id, ProposalMember.status == "accepted")):
-        got.append(("organizador", "🎉", "Organizador", "Alguien se sumó a una de sus propuestas"))
-    return [{"id": i, "emoji": e, "label": label, "desc": d} for i, e, label, d in got]
+        got.append(("organizador", "Organizador", "Alguien se sumó a una de sus propuestas"))
+    return [{"id": i, "label": label, "desc": d} for i, label, d in got]
 
 
 @router.get("/users/{id}/profile")
@@ -1371,7 +1371,7 @@ def push_unsubscribe(body: PushSub, user: User = Depends(current_user), db: Sess
 
 @router.post("/push/test", status_code=204)
 def push_test(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    push.notify(db, [user.id], "🔔 Notificaciones activadas", "Así te avisaremos de pruebas, faltas y amigos.", "/#inicio")
+    push.notify(db, [user.id], "Notificaciones activadas", "Así te avisaremos de pruebas, faltas y amigos.", "/#inicio")
     return Response(status_code=204)
 
 
@@ -1397,16 +1397,16 @@ def cron_daily(key: str = "", today: date | None = None, db: Session = Depends(g
             if e.date == today + timedelta(days=1):
                 ramo = next((c.name for c in s.courses if c.id == e.course_id), "")
                 detalle = " · ".join(x for x in (ramo, e.time and e.time.strftime("%H:%M")) if x) or "Revisa tu agenda."
-                push.notify(db, [uid], f"📝 Mañana: {e.title}", detalle, "/#agenda", key=f"evento:{e.id}:{e.date}")
+                push.notify(db, [uid], f"Mañana: {e.title}", detalle, "/#agenda", key=f"evento:{e.id}:{e.date}")
         nuevos = [c for c in res["courses"] if c["faltar_todo"] and push.claim(db, uid, f"todo:{c['id']}")]
         if nuevos:
-            title = ("🎉 Ya puedes faltar a todo lo que queda del semestre" if all(c["faltar_todo"] for c in res["courses"])
-                     else f"🎉 Ya puedes faltar a todo lo que queda en {', '.join(c['name'] for c in nuevos)}")
+            title = ("Ya puedes faltar a todo lo que queda del semestre" if all(c["faltar_todo"] for c in res["courses"])
+                     else f"Ya puedes faltar a todo lo que queda en {', '.join(c['name'] for c in nuevos)}")
             push.notify(db, [uid], title, "Por asistencia ya cumples. Ojo con las pruebas.", "/#inicio")
         if (u := db.get(User, uid)).imported_at:  # solo a quien importa: si pasa una semana o más sin hacerlo, un aviso por semana
             t = u.imported_at if u.imported_at.tzinfo else u.imported_at.replace(tzinfo=timezone.utc)
             last = t.astimezone(ZoneInfo("America/Santiago")).date()
             if (dias := (today - last).days) >= 7:
-                push.notify(db, [uid], "📥 ¿Actualizamos tus faltas?", f"Hace {dias} días que no importas desde tu universidad: tus faltas y notas pueden estar desactualizadas.",
+                push.notify(db, [uid], "¿Actualizamos tus faltas?", f"Hace {dias} días que no importas desde tu universidad: tus faltas y notas pueden estar desactualizadas.",
                             "/#importar", key=f"importar:{last}:{dias // 7}")
     return {"ok": True}

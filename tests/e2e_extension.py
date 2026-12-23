@@ -1,6 +1,6 @@
 """E2E de la extensión de Chrome. Uso: python tests/e2e_extension.py  (no lo corre pytest).
-Phoenix y Faltapp son simulados: se prueba que la extensión copie Phoenix, abra Faltapp de fondo y decida bien qué
-hacer con la pestaña. Que Faltapp lea lo copiado se prueba con su lector real (readPhoenix de static/app.js)."""
+Phoenix y Falven son simulados: se prueba que la extensión copie Phoenix, abra Falven de fondo y decida bien qué
+hacer con la pestaña. Que Falven lea lo copiado se prueba con su lector real (readPhoenix de static/app.js)."""
 import base64
 import json
 import tempfile
@@ -28,7 +28,7 @@ def unpack(arg):
 
 def reopen(sw, imp):
     """Las pestañas que abre una extensión no pasan por ctx.route en su primera carga (queda en error): se vuelve a
-    cargar la misma dirección desde Playwright, que sí pasa por la Faltapp simulada. Es la misma pestaña de la extensión."""
+    cargar la misma dirección desde Playwright, que sí pasa por la Falven simulada. Es la misma pestaña de la extensión."""
     for _ in range(50):  # la dirección de la pestaña recién abierta puede tardar un instante en aparecer
         urls = sw.evaluate("chrome.tabs.query({}).then((ts) => ts.map((t) => t.url || t.pendingUrl))")
         url = next((u for u in urls if u and u.startswith(FALTAPP)), None)
@@ -40,7 +40,7 @@ def reopen(sw, imp):
 
 def main():
     ext = str(ROOT / "extension")
-    mode = {"faltapp": "auto"}  # qué hace la Faltapp simulada: "auto" (importa sola) o "elegir" (pide emparejar ramos)
+    mode = {"faltapp": "auto"}  # qué hace la Falven simulada: "auto" (importa sola) o "elegir" (pide emparejar ramos)
 
     def phoenix(route):
         name = route.request.url.split("/")[-1]
@@ -52,19 +52,21 @@ def main():
         route.fulfill(body=html.encode("cp1252", errors="replace"), headers={"content-type": "text/html; charset=iso8859-1"})
 
     def faltapp(route):
-        then = 'location.hash = "#inicio"' if mode["faltapp"] == "auto" else 'document.title = "Elige tus ramos · Faltapp"'
-        route.fulfill(content_type="text/html", body=f"""<!doctype html><meta charset="utf-8"><title>Faltapp</title><script>{READER}{UNPACK}
+        then = 'location.hash = "#inicio"' if mode["faltapp"] == "auto" else 'document.title = "Elige tus ramos · Falven"'
+        route.fulfill(content_type="text/html", body=f"""<!doctype html><meta charset="utf-8"><title>Falven</title><script>{READER}{UNPACK}
             unpack(location.hash.slice("#importar/".length)).then((d) => {{ window.read = readPhoenix(d.pages); setTimeout(() => {{ {then}; }}, 1500); }});</script>""")
 
     with sync_playwright() as pw:
         ctx = pw.chromium.launch_persistent_context(tempfile.mkdtemp(), channel="chromium",
-                                                    args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
+                                                    args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
+                                                          # con internet la extensión abriría el sitio real en su primera carga
+                                                          "--host-resolver-rules=MAP faltapp.appscristianrojo.cl ~NOTFOUND"])
         ctx.route("https://phoenix.cic.userena.cl/**", phoenix)
         ctx.route(FALTAPP + "/**", faltapp)
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
         page = ctx.new_page()
 
-        # 1) ramos ya emparejados: abre Faltapp de fondo con lo copiado, se importa sola y la pestaña se cierra
+        # 1) ramos ya emparejados: abre Falven de fondo con lo copiado, se importa sola y la pestaña se cierra
         with ctx.expect_page() as opened:
             page.goto(PHX + "fx_informacion_principal.php")
         imp = opened.value
@@ -96,7 +98,7 @@ def main():
         page.wait_for_timeout(3000)
         assert len(ctx.pages) == n, [p.url for p in ctx.pages]
 
-        # 3) ramo nuevo sin emparejar: la pestaña de Faltapp queda abierta y pasa adelante para elegir
+        # 3) ramo nuevo sin emparejar: la pestaña de Falven queda abierta y pasa adelante para elegir
         sw.evaluate("chrome.storage.local.clear()")
         mode["faltapp"] = "elegir"
         with ctx.expect_page() as opened:
