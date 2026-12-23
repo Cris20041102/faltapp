@@ -32,12 +32,16 @@ def new_tab(page):
     return pop.value
 
 
-def run_bookmark(page, href, asistencia, notas):
-    """Simula Phoenix (en latin-1, como el real) y toca el marcador desde otra página de Phoenix: trae las dos solo."""
-    files = {"fx_informacion_asistencia.php": asistencia, "fx_informacion_nota.php": notas, "fx_informacion_hoja_vida.php": "phoenix_hoja_vida_demo.html"}
+def run_bookmark(page, href, asistencia, notas, oferta=False):
+    """Simula Phoenix (en latin-1, como el real) y toca el marcador desde otra página de Phoenix: trae las dos solo.
+    Con oferta, también la lista de la oferta académica: cada enlace envía el formulario (POST) y responde su detalle."""
+    files = {"fx_informacion_asistencia.php": asistencia, "fx_informacion_nota.php": notas, "fx_informacion_hoja_vida.php": "phoenix_hoja_vida_demo.html",
+             "fx_informacion_ofertas.php": "phoenix_oferta_demo.html" if oferta else None}
 
     def phoenix(route):
         f = files.get(route.request.url.split("/")[-1])
+        if oferta and route.request.method == "POST" and route.request.url.endswith("fx_informacion_accion.php"):
+            f = "phoenix_oferta_%s.html" % urllib.parse.parse_qs(route.request.post_data)["id_oferta"][0]
         html = (ROOT / "tests" / "fixtures" / f).read_text(encoding="utf-8") if f else "<!doctype html><title>Phoenix</title><p>Inicio"
         route.fulfill(body=html.encode("cp1252", errors="replace"), headers={"content-type": "text/html; charset=iso8859-1"})
     page.unroute("https://phoenix.cic.userena.cl/**")
@@ -326,6 +330,7 @@ def main():
             # marcar en 1 toque desde Inicio (últimas clases), sirve igual en PC, Android y iPhone
             q = imp.locator("[data-quick]").first
             was = q.get_attribute("aria-pressed") == "true"
+            antes_1dic = q.get_attribute("data-quick") <= "2026-12-01"  # pasado el semestre, la última clase es la del 2/12
             q.click()
             expect(imp.locator("[data-course]").filter(has_text="Bases de Datos").locator("[data-quedan]")).to_have_text("3" if was else "1")
             if not was:  # recién marcada: «Deshacer» del aviso la quita (exact: el botón de la clase dice "Faltaste · deshacer")
@@ -347,7 +352,9 @@ def main():
             expect(dp.locator("[data-progress]")).to_contain_text("Llevas 15 de 16 días de clases")
             expect(bd).to_contain_text("Van 15 de 16 clases")
             # como en Phoenix: % de asistencia, justificado (2/09) e inasistencia sobre las 15 clases hechas
-            expect(bd.locator("[data-pct]")).to_have_text("Asistencia 87% · Justificado 7% · Inasistencia 7%" if was else
+            # 2 faltas importadas; la del toque rápido cuenta solo si su clase es de antes del 1/12 (quitó una o agregó otra)
+            expect(bd.locator("[data-pct]")).to_have_text("Asistencia 80% · Justificado 7% · Inasistencia 13%" if not antes_1dic else
+                                                         "Asistencia 87% · Justificado 7% · Inasistencia 7%" if was else
                                                          "Asistencia 73% · Justificado 7% · Inasistencia 20%")
             expect(bd.get_by_text("Ya puedes faltar a todas las que quedan")).to_be_visible()
             # en «¿Fuiste a clases?» cada clase sin marcar dice cómo queda el ramo si faltó
@@ -542,7 +549,7 @@ def main():
             iq = ip.locator("[data-course]").filter(has_text="Bases de Datos").locator("[data-quedan]")
             expect(iq).to_be_visible()
             n = int(iq.inner_text())
-            assert httpx.post(URL + "/api/absences", headers=hdr, json={"date": "2026-12-02"}).status_code == 200  # falta marcada desde "otro aparato"
+            assert httpx.post(URL + "/api/absences", headers=hdr, json={"date": "2026-11-25"}).status_code == 200  # falta marcada desde "otro aparato" (un miércoles que el toque rápido nunca marca)
             ip.add_init_script(hold)  # desde ahora, al cargar la página el servidor no responde hasta llamar a __go()
             ip.reload()
             expect(iq).to_have_text(str(n), timeout=1000)  # lo guardado, al tiro: no espera al servidor
@@ -564,7 +571,7 @@ def main():
             ip.evaluate("location.hash = '#perfil'")
             expect(ip.locator("[data-card]")).to_contain_text("Desde otro aparato")
             assert httpx.patch(URL + "/api/me", headers=hdr, json={"status": "Probando Faltapp"}).status_code == 200  # se deja como estaba
-            assert httpx.request("DELETE", URL + "/api/absences", headers=hdr, json={"date": "2026-12-02"}).status_code == 204
+            assert httpx.request("DELETE", URL + "/api/absences", headers=hdr, json={"date": "2026-11-25"}).status_code == 204
             ic.close()
 
             # olvidó la contraseña: con usuario + código pone una nueva y recibe otro código
@@ -638,6 +645,56 @@ def main():
             expect(page.get_by_text("Propuesta borrada")).to_be_visible()
             expect(page.get_by_text("No hay propuestas todavía.")).to_be_visible()
             assert httpx.get(URL + "/api/proposals", headers={"Authorization": "Bearer " + amiga}).json() == []  # se borró para todos
+
+            # próximo semestre: el marcador también sigue la oferta académica de Phoenix y queda para toda la carrera
+            ha = {"Authorization": "Bearer " + amiga}
+            antes = httpx.get(URL + "/api/semesters", headers=hc).json()
+            run_bookmark(page, href, "phoenix_demo.html", "phoenix_notas_demo.html", oferta=True)
+            page.wait_for_url("**/#inicio")
+            of = httpx.get(URL + "/api/offers/current", headers=hc).json()["offer"]
+            assert of["term"] == "1-2027" and [c["code"] for c in of["courses"]] == ["07071", "07073", "991910092"]  # Bases de Datos I no se oferta
+            soft = of["courses"][0]
+            assert (soft["level"], soft["sections"][0]) == ("7º", {"sec": "T-1", "blocks": ["Lu 16:15-17:45", "Ma 16:15-17:45"], "room": "Sala N° 3 DII", "teacher": "Jose Patricio Villanueva Videla", "seats": 40})
+            bd = {x["sec"]: x for x in of["courses"][1]["sections"]}
+            assert (bd["T-1"]["blocks"], bd["L-1"]["room"], bd["L-2"]["room"], bd["L-2"]["teacher"]) == (["Ma 11:30-13:00", "Ju 11:30-13:00"], "", "Laboratorio 2 - ACI", "")
+            assert of["courses"][2]["level"] == "EFG"
+            # la amiga (misma carrera) ya eligió: Software I y Base de Datos II con el L-2
+            assert httpx.put(URL + "/api/me/career", headers=ha, json={"career": "Ingeniería en Computación"}).status_code == 200
+            assert httpx.put(f"{URL}/api/offers/{of['id']}/plan", headers=ha, json={"courses": ["07071", "07073"], "sections": ["07071:T-1", "07071:L-1", "07073:T-1", "07073:L-2"]}).status_code == 200
+            page.goto(URL + "/#horario")
+            page.get_by_role("link", name=re.compile("Arma tu próximo semestre")).click()
+            expect(page.get_by_role("heading", name="Próximo semestre")).to_be_visible()
+            page.get_by_label("Ingeniería de Software I").check()
+            page.get_by_label("Base de Datos II").check()
+            expect(page.locator("[data-cuantos]")).to_have_text("2 horarios posibles")  # solo cambia el laboratorio de Base de Datos II
+            expect(page.get_by_label("Ordenar por")).to_have_value("amigos")
+            expect(page.locator('[data-bloque="07073:L-2"]')).to_contain_text("A")  # primero la opción donde coincide con la amiga
+            expect(page.locator('[data-bloque="07073:L-1"]')).to_have_count(0)
+            page.get_by_text("Electivos de formación general").click()
+            page.get_by_label("Fútbol Damas y Varones").check()  # Ma/Ju 16:15: choca con la teoría de Software I
+            expect(page.get_by_role("heading", name="Ningún horario calza")).to_be_visible()
+            expect(page.locator("[data-resultado]")).to_contain_text("Ingeniería de Software I (Teoría) con Fútbol Damas y Varones (Laboratorio)")
+            page.get_by_label("Fútbol Damas y Varones").uncheck()
+            page.get_by_role("button", name="Siguiente").click()
+            expect(page.locator('[data-bloque="07073:L-1"]')).to_be_visible()
+            page.get_by_role("button", name="Elegir esta opción").click()
+            expect(page.get_by_role("button", name="✓ Es tu elección")).to_be_visible()
+            plan = httpx.get(URL + "/api/offers/current", headers=ha).json()["friends"]
+            assert [(f["username"], sorted(f["sections"])) for f in plan] == [("cristian", ["07071:L-1", "07071:T-1", "07073:L-1", "07073:T-1"])]  # la amiga la ve
+            page.reload()  # lo marcado y la opción quedan
+            expect(page.get_by_role("button", name="✓ Es tu elección")).to_be_visible()
+            page.get_by_role("button", name="Crear semestre con este horario").click()
+            page.get_by_label("Primer día de clases").fill("2027-03-08")
+            page.get_by_label("Último día de clases").fill("2027-07-02")
+            page.locator("#dlg").get_by_role("button", name="Crear semestre").click()
+            page.wait_for_url("**/#horario")
+            nuevo = next(x for x in httpx.get(URL + "/api/semesters", headers=hc).json() if x["active"])
+            assert nuevo["name"] == "2027-1", nuevo
+            cursos = httpx.get(f"{URL}/api/semesters/{nuevo['id']}", headers=hc).json()["courses"]
+            assert sorted((c["name"], c["kind"], c["min_pct"], len(c["slots"])) for c in cursos) == [
+                ("Base de Datos II", "L", 70, 1), ("Base de Datos II", "T", 60, 2), ("Ingeniería de Software I", "L", 70, 1), ("Ingeniería de Software I", "T", 60, 2)]
+            viejo = next(x for x in antes if x["active"])
+            assert httpx.patch(f"{URL}/api/semesters/{viejo['id']}", headers=hc, json={"active": True}).status_code == 200  # el resto de la prueba sigue con el de antes
 
             # correo de recuperación: se agrega en el perfil y queda guardado recién al abrir el enlace que llega
             page.goto(URL + "/#perfil")

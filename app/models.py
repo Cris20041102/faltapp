@@ -175,3 +175,26 @@ class RateLimit(Base):
     __tablename__ = "rate_limits"
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     times: Mapped[list] = mapped_column(JSON)
+
+
+class Offer(Base):
+    """Oferta académica de un semestre para una carrera, tal como la trae el portal. Cualquiera de la carrera la actualiza."""
+    __tablename__ = "offers"
+    __table_args__ = (UniqueConstraint("portal", "career", "term", name="uq_offers_portal_career_term"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    portal: Mapped[str] = mapped_column(String(80))
+    career: Mapped[str] = mapped_column(String(120))
+    term: Mapped[str] = mapped_column(String(20))  # "1-2027": semestre-año
+    courses: Mapped[list] = mapped_column(JSON)  # [{level, code, name, sections: [{sec, blocks, room, teacher, seats}]}]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class PlanChoice(Base):
+    """Las secciones que eligió cada uno en una oferta: sus amigos las ven para coincidir."""
+    __tablename__ = "plan_choices"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    offer_id: Mapped[int] = mapped_column(ForeignKey("offers.id", ondelete="CASCADE"), primary_key=True)
+    courses: Mapped[list] = mapped_column(JSON)  # códigos de los ramos que marcó
+    sections: Mapped[list] = mapped_column(JSON)  # "código:sección", ej. "07071:T-1"
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)

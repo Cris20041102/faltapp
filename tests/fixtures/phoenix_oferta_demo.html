@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="iso-8859-1"><title>Plataforma Tecnológica Docente Integrada</title>
+<script>function cambia_accion(t,i){t.accion.value=i}</script></head><body>
+<!-- Oferta académica de Phoenix (simplificada): la lista con un enlace por ramo ofertado; el clic llena y envía el formulario -->
+<h4>Oferta Academica</h4>
+<div class="card"><div class="card-header">Ofertas Semestre 1 año 2027, Plan de Estudio [2534 / 0010] Ingeniería en Computación</div>
+<form name="formulario" method="post" action="fx_informacion_accion.php"><input type="hidden" name="accion"><input type="hidden" name="id_asignatura"><input type="hidden" name="id_oferta"></form>
+<table>
+<tr class="bg-secondary text-white"><td></td><td>Nº</td><td>Código</td><td>Nombre Asignatura</td><td>T</td><td>E</td><td>L</td><td>Requisitos</td><td>Régimen</td><td>Periodicidad</td><td>Programa de Estudio</td></tr>
+<tr class="bg-secondary text-white text-center"><td colspan="11" class="text-white">6º Nivel</td></tr>
+<tr><td><i class=""></i></td><td>22</td><td>07062</td><td>Bases de Datos I</td><td>4</td><td>0</td><td>2</td><td></td><td>Semestral</td><td>Anual</td><td><i class="text-center fa fa-file-pdf-o fa-2x"></i></td></tr>
+<tr class="bg-secondary text-white text-center"><td colspan="11" class="text-white">7º Nivel</td></tr>
+<tr><td><i class="fa fa-cogs fa-2x text-primary"></i></td><td>26</td><td>07071</td><td><a href="#" onclick="cambia_accion(document.formulario,'ver_detalle_oferta'); document.formulario.id_oferta.value='101'; document.formulario.submit();">Ingeniería de Software I</a></td><td>4</td><td>0</td><td>2</td><td></td><td>Semestral</td><td>Anual</td><td><i class="text-center fa fa-file-pdf-o fa-2x"></i></td></tr>
+<tr><td><i class="fa fa-cogs fa-2x text-primary"></i></td><td>28</td><td>07073</td><td><a href="#" onclick="cambia_accion(document.formulario,'ver_detalle_oferta'); document.formulario.id_oferta.value='102'; document.formulario.submit();">Base de Datos II</a></td><td>4</td><td>0</td><td>2</td><td></td><td>Semestral</td><td>Anual</td><td><i class="text-center fa fa-file-pdf-o fa-2x"></i></td></tr>
+<tr><td></td><td></td><td></td><td>Total T.E.L. :</td><td>20</td><td>0</td><td>8</td><td></td><td></td><td></td><td></td></tr>
+<tr class="bg-secondary text-white text-center"><td colspan="11" class="text-white">EFG: Electivo de Formación General</td></tr>
+<tr><td><i class="fa fa-cogs fa-2x text-primary"></i></td><td>50</td><td>991910092</td><td><a href="#" onclick="cambia_accion(document.formulario,'ver_detalle_oferta'); document.formulario.id_oferta.value='103'; document.formulario.submit();">Fútbol Damas y Varones</a></td><td>4</td><td>0</td><td>2</td><td></td><td>Semestral</td><td>Anual</td><td><i class="text-center fa fa-file-pdf-o fa-2x"></i></td></tr>
+</table></div></body></html>

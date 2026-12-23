@@ -21,7 +21,7 @@ from app.auth import current_user, hash_password, make_link, make_token, pw_mark
 from app.horario_uls import parse as parse_horario_uls
 from app import calc, push
 from app.db import get_db
-from app.models import Absence, Course, Event, Friendship, Makeup, NoClassDay, Proposal, ProposalMember, PushSubscription, RateLimit, Semester, Slot, User
+from app.models import Absence, Course, Event, Friendship, Makeup, NoClassDay, Offer, PlanChoice, Proposal, ProposalMember, PushSubscription, RateLimit, Semester, Slot, User
 
 router = APIRouter(prefix="/api")
 
@@ -1116,6 +1116,89 @@ def delete_proposal(id: int, today: date = Depends(today_param), user: User = De
         push.notify(db, avisar, f"❌ {user.display_name} canceló la propuesta del {fecha(when)}",
                     "Se quitaron las faltas que marcó para ese día." if when >= today else note or "Ya no va.", "/#propuestas")
     return Response(status_code=204)
+
+
+# ---------- próximo semestre: oferta académica (desde el portal) y lo que elige cada uno ----------
+BLOQUE = r"^(Lu|Ma|Mi|Ju|Vi|Sa) \d\d:\d\d-\d\d:\d\d$"
+
+
+class OfferSection(BaseModel):
+    sec: str = Field(pattern=r"^[TEL]-\d{1,2}$")
+    blocks: list[str] = Field([], max_length=12)
+    room: str = Field("", max_length=80)
+    teacher: str = Field("", max_length=120)
+    seats: int = Field(0, ge=0, le=2000)
+
+    @field_validator("blocks")
+    @classmethod
+    def _bloques(cls, v: list[str]) -> list[str]:
+        if not all(re.fullmatch(BLOQUE, b) for b in v):
+            raise ValueError("Bloque de horario mal escrito")
+        return v
+
+
+class OfferCourse(BaseModel):
+    level: str = Field("", max_length=40)
+    code: str = Field(pattern=r"^[\w.-]{1,20}$")
+    name: str = Field(min_length=1, max_length=120)
+    sections: list[OfferSection] = Field(min_length=1, max_length=30)
+
+
+class OfferIn(BaseModel):
+    portal: str = Field(min_length=1, max_length=80)
+    term: str = Field(pattern=r"^[12]-\d{4}$")
+    courses: list[OfferCourse] = Field(min_length=1, max_length=300)
+
+
+@router.put("/offers")
+def put_offer(body: OfferIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """La sube quien importa desde el portal; queda para toda su carrera (la carrera es la suya, que también vino del portal)."""
+    if not user.career:
+        raise HTTPException(403, "Primero importa desde Phoenix: así sabemos de qué carrera es la oferta")
+    o = db.scalar(select(Offer).where(Offer.portal == body.portal, Offer.career == user.career, Offer.term == body.term))
+    if not o:
+        o = Offer(portal=body.portal, career=user.career, term=body.term)
+        db.add(o)
+    o.courses, o.updated_by = [c.model_dump() for c in body.courses], user.id
+    db.commit()
+    return {"id": o.id, "term": o.term}
+
+
+semestre_de = lambda o: (int(o.term[2:]), int(o.term[0]))  # "1-2027" → (2027, 1): el más grande es el que viene
+
+
+@router.get("/offers/current")
+def current_offer(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    offers = db.scalars(select(Offer).where(Offer.career == user.career)).all() if user.career else []
+    if not offers:
+        return {"offer": None, "plan": None, "friends": []}
+    # shortcut: se distingue por nombre de carrera; dos universidades con la misma carrera en Faltapp necesitarían el portal del usuario
+    o = max(offers, key=semestre_de)
+    mine = db.get(PlanChoice, (user.id, o.id))
+    friends = db.scalars(select(PlanChoice).where(PlanChoice.offer_id == o.id, PlanChoice.user_id.in_(friend_ids(db, user.id)))).all()
+    return {"offer": {"id": o.id, "term": o.term, "career": o.career, "updated_at": o.updated_at, "courses": o.courses},
+            "plan": {"courses": mine.courses, "sections": mine.sections} if mine else None,
+            "friends": [user_out(db.get(User, p.user_id)) | {"sections": p.sections} for p in friends]}
+
+
+class PlanIn(BaseModel):
+    courses: list[str] = Field(max_length=40)
+    sections: list[str] = Field(max_length=80)
+
+
+@router.put("/offers/{id}/plan")
+def put_plan(id: int, body: PlanIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    o = db.get(Offer, id)
+    if not o or o.career != user.career:
+        raise HTTPException(404, "No encontrado")
+    secs = {f"{c['code']}:{s['sec']}" for c in o.courses for s in c["sections"]}
+    if not all(c in {x["code"] for x in o.courses} for c in body.courses) or not all(s in secs and s.split(":")[0] in body.courses for s in body.sections):
+        raise HTTPException(400, "Esa sección no está en la oferta")
+    p = db.get(PlanChoice, (user.id, o.id)) or PlanChoice(user_id=user.id, offer_id=o.id)
+    p.courses, p.sections = body.courses, body.sections
+    db.add(p)
+    db.commit()
+    return {"courses": p.courses, "sections": p.sections}
 
 
 # ---------- agenda ----------

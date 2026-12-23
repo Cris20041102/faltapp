@@ -751,6 +751,10 @@ async function horario(v) {
   v.innerHTML = `
     <h1 class="h1">Horario</h1>
     <p class="muted">Toca + para agregar una clase, o una clase para editarla. Teoría y laboratorio van como ramos separados.</p>
+    <a href="#armar" class="card mt-4 flex items-center gap-3 border-indigo-500/30">
+      <span class="flex-1"><span class="font-medium">📅 Arma tu próximo semestre</span><span class="block text-sm text-slate-500">Todas las combinaciones de secciones sin topes, y en cuáles coincides con tus amigos.</span></span>
+      <span class="btn shrink-0">Ver</span>
+    </a>
     <label class="card mt-4 flex cursor-pointer items-center gap-3 border-dashed">
       <span class="flex-1"><span class="font-medium">¿Eres de la ULS?</span><span class="block text-sm text-slate-500">Sube el PDF de tu horario y se cargan solos tus ramos.</span></span>
       <span class="btn-primary shrink-0">Subir PDF</span>
@@ -1253,12 +1257,18 @@ async function agenda(v, arg) {
 const PHOENIX = "https://phoenix.cic.userena.cl/modulos/bitacora/alumnos/informacion/fx_informacion_asistencia.php";
 
 const PHOENIX_PAGES = { asistencia: "/modulos/bitacora/alumnos/informacion/fx_informacion_asistencia.php", notas: "/modulos/bitacora/alumnos/informacion/fx_informacion_nota.php",
-  carrera: ["/modulos/bitacora/alumnos/informacion/fx_informacion_hoja_vida.php", "Año Ingreso - Carrera"] };
+  carrera: ["/modulos/bitacora/alumnos/informacion/fx_informacion_hoja_vida.php", "Año Ingreso - Carrera"],
+  oferta: ["/modulos/bitacora/alumnos/informacion/fx_informacion_ofertas.php", "", true] };
 
 // Corre DENTRO del portal (Phoenix) como marcador, con la sesión iniciada. Solo COPIA las páginas: por cada fila de tabla,
 // sus clases y por celda [texto (<br> = salto de línea), clases de la celda y sus íconos, colspan, 1 si trae otra tabla].
 // Si la página va con una etiqueta ([dirección, "Etiqueta"]) copia solo esa fila (una celda con su texto): nada más de la página.
-// Abre Faltapp con eso en el # (no viaja al servidor hasta importar). La lectura la hace Faltapp (READERS): los arreglos
+// Con un tercer valor true ([dirección, "", true]) además sigue sus enlaces de tabla que envían un formulario (la oferta: un
+// detalle por ramo): { rows, titles, follow: [[fila del enlace, filas del detalle]] }. Seguirlos son muchas páginas, así
+// que se hace cada 12 h por navegador; entre medio va solo la lista. Los enlaces se siguen en un iframe oculto con la
+// página, para que corra el código del portal tal cual; el envío del formulario se intercepta y se hace con fetch.
+// Abre Faltapp con eso en el # (no viaja al servidor hasta importar), comprimido ("z" + base64url de deflate) si el
+// navegador puede: la oferta son cientos de KB de texto. La lectura la hace Faltapp (READERS): los arreglos
 // llegan sin renovar el marcador. Respeta el charset de la página (Phoenix responde en latin-1).
 // Sin comentarios // adentro: va en una URL.
 async function grabPages(origin, pages) {
@@ -1266,22 +1276,57 @@ async function grabPages(origin, pages) {
   msg.textContent = "Trayendo tus faltas y notas…";
   msg.style.cssText = "position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:999px;background:#713dff;color:#fff;font:600 15px/1.3 system-ui,sans-serif;box-shadow:0 4px 20px #0004";
   document.body.append(msg);
-  const snap = async (url, label) => {
-    const r = await fetch(url);
+  const docOf = async (r) => {
     const doc = new DOMParser().parseFromString(new TextDecoder(/charset=([\w-]+)/i.exec(r.headers.get("content-type"))?.[1] || "utf-8").decode(await r.arrayBuffer()), "text/html");
     doc.querySelectorAll("br").forEach((b) => b.replaceWith("\n"));
+    return doc;
+  };
+  const rowsOf = (doc) => [...doc.querySelectorAll("tr")].map((tr) => [tr.className, [...tr.children].map((td) => td.querySelector("table") ? ["", "", td.colSpan, 1]
+    : [td.textContent.trim(), [td, ...td.querySelectorAll("[class]")].map((e) => e.className).join(" ").trim(), td.colSpan, 0])]);
+  const snap = async (url, label, follow) => {
+    const doc = await docOf(await fetch(url));
     if (label) {
       const l = [...doc.querySelectorAll("label")].find((x) => x.textContent.trim().startsWith(label));
       return l ? [["", [[(l.closest(".row") || l.parentElement).textContent.replace(/\s+/g, " ").trim(), "", 1, 0]]]] : [];
     }
-    return [...doc.querySelectorAll("tr")].map((tr) => [tr.className, [...tr.children].map((td) => td.querySelector("table") ? ["", "", td.colSpan, 1]
-      : [td.textContent.trim(), [td, ...td.querySelectorAll("[class]")].map((e) => e.className).join(" ").trim(), td.colSpan, 0])]);
+    if (!follow) return rowsOf(doc);
+    const out = { rows: rowsOf(doc), titles: [...doc.querySelectorAll("h1,h2,h3,h4,h5,.card-header")].map((e) => e.textContent.replace(/\s+/g, " ").trim()).filter(Boolean), follow: [] };
+    const key = "faltapp:" + url;
+    try { if (Date.now() - (+localStorage.getItem(key) || 0) < 12 * 3600e3) return out; } catch (e) { return out; }
+    const fr = document.createElement("iframe");
+    fr.style.display = "none";
+    fr.src = url;
+    document.body.append(fr);
+    await new Promise((ok) => (fr.onload = ok));
+    const w = fr.contentWindow, orig = w.HTMLFormElement.prototype.submit;
+    for (const [i, tr] of [...fr.contentDocument.querySelectorAll("tr")].entries()) {
+      const a = tr.querySelector("a[onclick]");
+      if (!a) continue;
+      let sent = null;
+      w.HTMLFormElement.prototype.submit = function () { sent = [this.action, this.method, new URLSearchParams(new FormData(this))]; };
+      a.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+      w.HTMLFormElement.prototype.submit = orig;
+      if (!sent) continue;
+      msg.textContent = "Trayendo la oferta de ramos… " + (out.follow.length + 1);
+      out.follow.push([i, rowsOf(await docOf(await fetch(sent[0], { method: sent[1] || "post", body: sent[2] })))]);
+    }
+    fr.remove();
+    if (out.follow.length) try { localStorage.setItem(key, String(Date.now())); } catch (e) {}
+    return out;
   };
   const got = {};
   for (const [k, page] of Object.entries(pages)) got[k] = await snap(...[].concat(page)).catch(() => []);
   msg.remove();
-  if (!Object.values(got).some((rows) => rows.length)) return alert("No encontré tus datos. Inicia sesión y vuelve a tocar el marcador.");
-  location.href = origin + "/#importar/" + encodeURIComponent(JSON.stringify({ portal: location.host, pages: got, v: 4 }));
+  if (!Object.values(got).some((rows) => (rows.rows || rows).length)) return alert("No encontré tus datos. Inicia sesión y vuelve a tocar el marcador.");
+  const data = JSON.stringify({ portal: location.host, pages: got, v: 5 });
+  let hash = encodeURIComponent(data);
+  try {
+    const z = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    let b = "";
+    for (const x of z) b += String.fromCharCode(x);
+    hash = "z" + btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch (e) {}
+  location.href = origin + "/#importar/" + hash;
 }
 
 // Lectores por portal: pasan lo que copió el marcador a { asistencia, notas }.
@@ -1290,7 +1335,7 @@ const hasClass = (cell, ...cls) => cls.some((c) => (cell?.[1] || "").split(/\s+/
 // Phoenix (ULS). Asistencia: fecha + ✔/✖ por ramo y sección; la ausencia justificada ("−") cuenta como asistencia y se
 // muestra aparte. Notas: por sección, cada evaluación ("22-09-2026 1° Prueba Parcial\n33.3%") con su nota (0.0 = sin
 // nota) y el peso de teoría/lab ("Promedio Teoría\n60%"). Carrera: "Año Ingreso - Carrera: 2023 - [2534/0010] Ingeniería en Computación".
-function readPhoenix({ asistencia: rowsA = [], notas: rowsN = [], carrera: rowsC = [] }) {
+function readPhoenix({ asistencia: rowsA = [], notas: rowsN = [], carrera: rowsC = [], oferta }) {
   const asistencia = [], notas = [];
   let name = "", dates = [], head = [];
   for (const [cls, cells] of rowsA) {
@@ -1320,7 +1365,38 @@ function readPhoenix({ asistencia: rowsA = [], notas: rowsN = [], carrera: rowsC
     }
   }
   const carrera = (rowsC[0]?.[1][0]?.[0] || "").match(/\]\s*([^\]]+)$/)?.[1].trim() || null;
-  return { asistencia, notas, carrera };
+  return { asistencia, notas, carrera, oferta: readOferta(oferta) };
+}
+
+// Oferta académica: el título dice el semestre ("Ofertas Semestre 1 año 2027, Plan de Estudio [2534 / 0010] …"); cada
+// fila de ramo trae [ícono, Nº, Código, Nombre, …] bajo su nivel ("7º Nivel", "EFG: Electivo …"); su detalle trae por
+// sección "T 1" | académico | cupos "0/35" | sala-horario, seguida de la fila del académico y de una fila por sala con
+// su horario ("Sala : 109M" | "[Lu 16:15-17:45];"). Sin detalles (aún no tocaba seguirlos) no hay oferta que subir.
+function readOferta(o) {
+  const t = (o?.titles || []).join(" ").match(/Semestre (\d) año (\d{4})/);
+  if (!t || !o.follow?.length) return null;
+  const level = [];
+  let lv = "";
+  o.rows.forEach(([, cells], i) => {
+    const x = cells[0]?.[0] || "";
+    if (cells.length === 1 && cells[0][2] > 1) lv = x.match(/^(\d+º) Nivel/)?.[1] || x.match(/^([A-Z]{2,5}):/)?.[1] || x.split(/[.,]/)[0].slice(0, 40);
+    level[i] = lv;
+  });
+  const courses = o.follow.map(([i, rows]) => {
+    const row = o.rows[i]?.[1] || [], sections = [];
+    let cur = null;
+    for (const [, cells] of rows) {
+      const tx = cells.map((c) => c[0].replace(/\s+/g, " ").trim()), m = (tx[0] || "").match(/^([TEL]) ?(\d+)$/);
+      if (m) { sections.push(cur = { sec: `${m[1]}-${m[2]}`, blocks: [], room: "", teacher: "", seats: +(tx[2] || "").split("/")[1] || 0, n: 0 }); continue; }
+      if (!cur || cells.length !== 2) { cur = null; continue; } // cabecera del tipo siguiente o fin de las secciones
+      if (!cur.n++) { cur.teacher = /^No Asignado/.test(tx[0]) ? "" : tx[0]; continue; } // la primera fila es la del académico
+      const bl = tx[1].match(/\[(Lu|Ma|Mi|Ju|Vi|Sa) \d\d:\d\d-\d\d:\d\d\]/g) || [];
+      cur.blocks.push(...bl.map((b) => b.slice(1, -1)));
+      cur.room ||= /por Definir|Sin Definir/i.test(tx[0]) ? "" : (tx[0].split(":")[1] || "").trim();
+    }
+    return { level: level[i] || "", code: (row[2]?.[0] || "").trim(), name: (row[3]?.[0] || "").trim(), sections: sections.map(({ n, ...x }) => x) };
+  }).filter((c) => c.code && c.name && c.sections.length);
+  return courses.length ? { term: `${t[1]}-${t[2]}`, courses } : null;
 }
 const READERS = { "phoenix.cic.userena.cl": readPhoenix };
 
@@ -1413,16 +1489,26 @@ function importHelp(v) {
 const PMAP = "phoenix-map";
 const pmap = () => { try { return JSON.parse(localStorage.getItem(PMAP)) || {}; } catch { return {}; } };
 
+// "z…": base64url de deflate (marcador y extensión nuevos); si no, el JSON tal cual en el enlace
+async function unpack(arg) {
+  if (!arg.startsWith("z")) return JSON.parse(decodeURIComponent(arg));
+  const bin = atob(arg.slice(1).replace(/-/g, "+").replace(/_/g, "/"));
+  const z = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
+}
+
 async function importar(v, arg) {
   let d = null;
-  try { d = arg && JSON.parse(decodeURIComponent(arg)); } catch { toast("No pude leer los datos de Phoenix: vuelve a tocar el marcador", true); }
+  try { d = arg && await unpack(arg); } catch { toast("No pude leer los datos de Phoenix: vuelve a tocar el marcador", true); }
   if (Array.isArray(d)) d = d.every((r) => Array.isArray(r.evals)) ? { notas: d } : { asistencia: d }; // marcadores antiguos: una sola página
   const stale = d && !d.pages, portal = d?.pages && d.portal; // stale: los marcadores que leían dentro de Phoenix
   if (portal) d = READERS[portal]?.(d.pages);
   if (d?.carrera && d.carrera !== ME.career) ME = await api("PUT", "/me/career", { career: d.carrera }).catch(() => ME);
+  // la oferta del próximo semestre queda para toda la carrera (la sube quien sea que importe con los detalles)
+  if (d?.oferta && ME.career) await api("PUT", "/offers", { portal, ...d.oferta }, { quiet: true }).catch(() => {});
   const asis = (d?.asistencia || []).filter((r) => Array.isArray(r.absent) && Array.isArray(r.present));
   const ph = Object.values((d?.notas || []).filter((r) => Array.isArray(r.evals)).reduce((m, r) => ((m[r.name] ||= []).push(r), m), {}));
-  if (!asis.length && !ph.length) return importHelp(v);
+  if (!asis.length && !ph.length) { if (d?.oferta && ME.career) { location.hash = "#armar"; return; } return importHelp(v); }
   if (stale) toast("Tu marcador de Phoenix está desactualizado: bórralo y vuelve a guardarlo desde Importar (el nuevo ya no hay que renovarlo)", true);
   else if (portal && !d.carrera && !ME.career) toast("Para traer tu carrera, vuelve a guardar el marcador desde Importar", true);
   const sem = await activeSemester();
@@ -1592,8 +1678,217 @@ const bindTheme = (v) => $$("[data-theme-pick]", v).forEach((b) => (b.onclick = 
   else pick();
 }));
 
+// ---------- próximo semestre: combinaciones de secciones sin topes, con la oferta del portal ----------
+const ABR = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
+const aMin = (h) => { const [a, b] = h.split(":"); return a * 60 + +b; };
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const choque = (a, b) => a.some((x) => b.some((y) => x.d === y.d && x.i < y.f && y.i < x.f));
+const ULS_BLOQUES = [[480, 570], [585, 675], [690, 780], [870, 960], [975, 1065], [1080, 1170]]; // una ventana es uno libre entre dos clases
+const TIPO = { T: "Teoría", E: "Ejercicio", L: "Laboratorio" };
+const nivel = (lv) => /^\d+º$/.test(lv) ? `${lv} nivel` : /^Asignatura obligatoria/.test(lv) ? "Obligatoria"
+  : ({ EFG: "Electivos de formación general", EFP: "Electivos profesionales", TIT: "Titulación" }[lv] || lv || "Otros");
+const semestreDe = (term) => `${term[0] === "1" ? "Primer" : "Segundo"} semestre ${term.slice(2)}`;
+
+// cada ramo marcado aporta un grupo por tipo de sección (T, E, L): se toma exactamente una sección de cada grupo
+function grupos(courses, sel) {
+  return courses.filter((c) => sel.includes(c.code)).flatMap((c) => "TEL".split("").map((t) => ({ c, t,
+    secs: c.sections.filter((x) => x.sec[0] === t).map((x) => ({ ...x, id: `${c.code}:${x.sec}`, course: c,
+      bl: x.blocks.map((b) => { const [d, r] = b.split(" "), [i, f] = r.split("-"); return { d: ABR.indexOf(d), i: aMin(i), f: aMin(f) }; }) })) })))
+    .filter((g) => g.secs.length);
+}
+
+// todas las combinaciones sin topes: se corta una rama apenas una sección choca con lo ya elegido
+function combinar(gs, tope = 5000) {
+  const out = [], elegidas = [];
+  const paso = (k) => {
+    if (out.length >= tope) return;
+    if (k === gs.length) { out.push([...elegidas]); return; }
+    for (const x of gs[k].secs) {
+      if (elegidas.some((e) => choque(e.bl, x.bl))) continue;
+      elegidas.push(x);
+      paso(k + 1);
+      elegidas.pop();
+    }
+  };
+  if (gs.length) paso(0);
+  return out;
+}
+
+function metricas(combo) {
+  const dias = {};
+  for (const x of combo) for (const b of x.bl) (dias[b.d] ||= []).push(b);
+  let ventanas = 0, entrada = 24 * 60, salida = 0;
+  for (const bs of Object.values(dias)) {
+    const ini = Math.min(...bs.map((b) => b.i)), fin = Math.max(...bs.map((b) => b.f));
+    entrada = Math.min(entrada, ini);
+    salida = Math.max(salida, fin);
+    ventanas += ULS_BLOQUES.filter(([i, f]) => i >= ini && f <= fin && !bs.some((b) => b.i < f && i < b.f)).length;
+  }
+  return { dias: Object.keys(dias).length, ventanas, entrada, salida };
+}
+
+const ORDEN = {
+  amigos: [(a, b) => b.k - a.k || a.m.ventanas - b.m.ventanas || a.m.dias - b.m.dias, "Con más amigos"],
+  ventanas: [(a, b) => a.m.ventanas - b.m.ventanas || a.m.dias - b.m.dias || b.m.entrada - a.m.entrada, "Menos ventanas"],
+  dias: [(a, b) => a.m.dias - b.m.dias || a.m.ventanas - b.m.ventanas, "Menos días"],
+  entrar: [(a, b) => b.m.entrada - a.m.entrada || a.m.ventanas - b.m.ventanas, "Entrar más tarde"],
+  salir: [(a, b) => a.m.salida - b.m.salida || a.m.ventanas - b.m.ventanas, "Salir más temprano"],
+};
+
+function grillaSemana(combo, quien) {
+  const sab = combo.some((x) => x.bl.some((b) => b.d === 5)), dias = sab ? 6 : 5, ini = 480, fin = 1215, k = 0.82;
+  const horas = Array.from({ length: 13 }, (_, i) => (8 + i) * 60);
+  const col = (inner) => `<div class="relative border-l border-fg/10" style="height:${(fin - ini) * k}px">${inner}</div>`;
+  const lineas = horas.map((m) => `<div class="absolute inset-x-0 border-t border-dashed border-fg/10" style="top:${(m - ini) * k}px"></div>`).join("");
+  const iniciales = (u) => u.display_name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  return `<div class="grid min-w-[540px] overflow-hidden rounded-2xl border border-fg/10" style="grid-template-columns:44px repeat(${dias},minmax(0,1fr))">
+    <div></div>${DAYS.slice(0, dias).map((d) => `<div class="border-b border-fg/10 py-1.5 text-center text-xs font-semibold">${d}</div>`).join("")}
+    ${col(horas.map((m) => `<span class="absolute right-1 -translate-y-1/2 text-[11px] text-slate-500" style="top:${Math.max(8, (m - ini) * k)}px">${hhmm(m)}</span>`).join(""))}
+    ${DAYS.slice(0, dias).map((_, d) => col(lineas + combo.flatMap((x) => x.bl.filter((b) => b.d === d).map((b) => {
+      const amigos = quien(x.id), t = x.sec[0];
+      return `<div data-bloque="${esc(x.id)}" class="absolute inset-x-0.5 overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${t === "L" ? "border-amber-200 bg-amber-50" : t === "E" ? "border-sky-200 bg-sky-50" : "border-indigo-200 bg-indigo-50"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
+        <b class="line-clamp-2 font-semibold">${esc(x.course.name)}</b><span class="text-slate-500">${esc(x.sec)}${x.room ? " · " + esc(x.room) : ""}</span>
+        ${amigos.length ? `<span class="absolute right-0.5 top-0.5 flex flex-col gap-0.5">${amigos.map((u) => `<span class="grid h-4 min-w-4 place-items-center rounded-full bg-indigo-500 px-1 text-[9px] font-bold text-white">${esc(iniciales(u))}</span>`).join("")}</span>` : ""}
+      </div>`;
+    })).join(""))).join("")}
+  </div>`;
+}
+
+async function armar(v) {
+  const { offer, plan, friends } = await api("GET", "/offers/current");
+  if (!offer) {
+    v.innerHTML = `
+      <h1 class="h1">Próximo semestre</h1>
+      <section class="card mt-4 space-y-2">
+        <p>Aquí armas tu horario con la oferta académica de Phoenix: todas las combinaciones de secciones que no chocan, y en cuáles coincides con tus amigos.</p>
+        <p class="muted">${ME.career ? "Todavía nadie de tu carrera trajo la oferta. Llega sola cuando alguien importa desde Phoenix con la extensión o con el marcador (si tu marcador es antiguo, vuelve a guardarlo desde Importar)." : "Primero importa desde Phoenix: así sabemos tu carrera y traemos su oferta."}</p>
+        <a href="#importar" class="btn-primary">Importar de Phoenix</a>
+      </section>`;
+    return;
+  }
+  const key = `armar:${offer.id}`;
+  let st = { sel: plan?.courses || [], orden: friends.length ? "amigos" : "ventanas", idx: 0 };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(key) || "null") || {}); } catch { /* sin storage */ }
+  st.sel = st.sel.filter((c) => offer.courses.some((x) => x.code === c));
+  let saved = plan?.sections.slice().sort().join() || "";
+  const guardar = () => { try { localStorage.setItem(key, JSON.stringify(st)); } catch { /* sin storage */ } };
+  const quien = (id) => friends.filter((f) => f.sections.includes(id));
+  const porNivel = offer.courses.reduce((m, c) => ((m[c.level] ||= []).push(c), m), {});
+
+  v.innerHTML = `
+    <h1 class="h1">Próximo semestre</h1>
+    <p class="muted">${esc(semestreDe(offer.term))} · oferta de Phoenix del ${shortDate(String(offer.updated_at).slice(0, 10))}. Marca solo los ramos que vas a tomar: aparecen todas las combinaciones de secciones sin topes, con una teoría, un laboratorio y un ejercicio por ramo.</p>
+    <div class="mt-4 grid gap-4">
+      <section class="card !py-2" aria-label="Ramos de la oferta">${Object.entries(porNivel).map(([lv, cs]) => `
+        <details class="border-b border-fg/10 last:border-0" data-nivel="${esc(lv)}" ${cs.some((c) => st.sel.includes(c.code)) || (!st.sel.length && /º$/.test(lv)) ? "open" : ""}>
+          <summary class="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">${esc(nivel(lv))}<span class="ml-auto text-xs font-normal text-slate-500" data-cuenta></span></summary>
+          ${cs.map((c) => `<label class="flex cursor-pointer items-start gap-2.5 py-1.5 text-sm"><input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" data-ramo="${esc(c.code)}" ${st.sel.includes(c.code) ? "checked" : ""}>
+            <span>${esc(c.name)}<span class="block text-xs text-slate-500">${c.sections.map((x) => esc(x.sec)).join(" · ")}</span></span></label>`).join("")}
+        </details>`).join("")}
+      </section>
+      <section class="min-w-0" data-resultado aria-live="polite"></section>
+    </div>`;
+
+  const cuentas = () => $$("[data-nivel]", v).forEach((d) => {
+    const n = $$("input:checked", d).length;
+    $("[data-cuenta]", d).textContent = n ? `${n} marcado${n > 1 ? "s" : ""}` : "";
+  });
+  const pintar = () => {
+    const gs = grupos(offer.courses, st.sel), out = $("[data-resultado]", v);
+    const combos = combinar(gs).map((c) => ({ c, m: metricas(c), k: c.reduce((n, x) => n + quien(x.id).length, 0), id: c.map((x) => x.id).sort().join() }));
+    combos.sort((ORDEN[st.orden] || ORDEN.ventanas)[0]);
+    st.idx = Math.min(st.idx, Math.max(0, combos.length - 1));
+    guardar();
+    if (!st.sel.length) { out.innerHTML = `<div class="card text-center text-slate-500">Marca tus ramos y aquí aparece tu semana.</div>`; return; }
+    if (!combos.length) {
+      const topes = gs.flatMap((a, i) => gs.slice(i + 1).filter((b) => b.c !== a.c && a.secs.every((x) => b.secs.every((y) => choque(x.bl, y.bl)))).map((b) => [a, b]));
+      out.innerHTML = `<div class="card"><h2 class="h2">Ningún horario calza</h2><p class="muted mt-1">${topes.length ? "Estos ramos chocan en todas sus secciones:" : "Chocan entre varios a la vez: prueba quitando uno."}</p>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">${topes.map(([a, b]) => `<li>${esc(a.c.name)} (${TIPO[a.t]}) con ${esc(b.c.name)} (${TIPO[b.t]})</li>`).join("")}</ul></div>`;
+      return;
+    }
+    const { c, m, k, id } = combos[st.idx], mia = id === saved;
+    const varios = new Set(gs.filter((g) => g.secs.length > 1).map((g) => g.c.code + g.t));
+    out.innerHTML = `
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 class="font-display text-2xl font-bold" data-cuantos>${combos.length}${combos.length >= 5000 ? "+" : ""} horario${combos.length > 1 ? "s" : ""} posible${combos.length > 1 ? "s" : ""}</h2>
+          <p class="muted">Opción ${st.idx + 1}: ${m.dias} días · ${m.ventanas} ventana${m.ventanas === 1 ? "" : "s"} · de ${hhmm(m.entrada)} a ${hhmm(m.salida)}${friends.length ? ` · ${k} con amigos` : ""}</p></div>
+        <label class="field w-full sm:w-56">Ordenar por<select class="input" data-orden>${Object.entries(ORDEN).filter(([o]) => o !== "amigos" || friends.length).map(([o, [, l]]) => `<option value="${o}" ${o === st.orden ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      </div>
+      <div class="mt-3 flex items-center gap-2">
+        <button class="btn" data-mover="-1" ${combos.length < 2 ? "disabled" : ""}>Anterior</button>
+        <span class="min-w-[5.5em] text-center text-sm font-medium">${st.idx + 1} de ${combos.length}</span>
+        <button class="btn" data-mover="1" ${combos.length < 2 ? "disabled" : ""}>Siguiente</button>
+      </div>
+      <div class="mt-3 overflow-x-auto">${grillaSemana(c, quien)}</div>
+      <div class="mt-3 grid gap-2 sm:grid-cols-2">
+        <button class="btn-primary" data-elegir ${mia ? "disabled" : ""}>${mia ? "✓ Es tu elección" : "Elegir esta opción"}</button>
+        <button class="btn" data-crear>Crear semestre con este horario</button>
+      </div>
+      <p class="muted mt-1">${mia ? "Tus amigos ven esta opción." : "Al elegirla, tus amigos de Faltapp la ven y pueden coincidir contigo."}</p>
+      ${friends.length ? `<section class="card mt-4"><h2 class="h2">Lo que eligieron tus amigos</h2><ul class="mt-2 divide-y divide-fg/10">${friends.map((f) => {
+        const n = c.filter((x) => f.sections.includes(x.id)).length;
+        return `<li class="flex items-center gap-2 py-2 text-sm">${avatar(f, "sm")}<span class="flex-1">${esc(f.display_name)}</span><span class="text-slate-500">${n ? `${n} clase${n > 1 ? "s" : ""} juntos` : "Sin clases juntos"}</span></li>`;
+      }).join("")}</ul></section>` : ""}
+      ${combos.length > 1 ? `<section class="card mt-4 overflow-x-auto"><h2 class="h2">Todas las opciones${combos.length > 30 ? " (primeras 30)" : ""}</h2>
+        <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-500"><tr><th class="py-1">#</th><th>Días</th><th>Ventanas</th><th>Horario</th>${friends.length ? "<th>Amigos</th>" : ""}<th>Lo que cambia</th></tr></thead>
+        <tbody>${combos.slice(0, 30).map((o, i) => `<tr data-opcion="${i}" class="cursor-pointer border-t border-fg/10 ${i === st.idx ? "bg-indigo-50" : ""}"><td class="py-1.5">${i + 1}${o.id === saved ? " ✓" : ""}</td><td>${o.m.dias}</td><td>${o.m.ventanas}</td><td>${hhmm(o.m.entrada)}–${hhmm(o.m.salida)}</td>${friends.length ? `<td>${o.k}</td>` : ""}
+          <td>${esc(o.c.filter((x) => varios.has(x.course.code + x.sec[0])).map((x) => `${x.course.name.split(" ").slice(0, 3).join(" ")} ${x.sec}`).join(" · ") || "—")}</td></tr>`).join("")}</tbody></table></section>` : ""}`;
+    $("[data-orden]", out).onchange = (e) => { st.orden = e.target.value; st.idx = 0; pintar(); };
+    $$("[data-mover]", out).forEach((b) => (b.onclick = () => { st.idx = (st.idx + Number(b.dataset.mover) + combos.length) % combos.length; pintar(); }));
+    $$("[data-opcion]", out).forEach((tr) => (tr.onclick = () => { st.idx = Number(tr.dataset.opcion); pintar(); }));
+    $("[data-elegir]", out).onclick = async () => {
+      await api("PUT", `/offers/${offer.id}/plan`, { courses: st.sel, sections: c.map((x) => x.id) });
+      saved = id;
+      toast("Elegida: tus amigos ya la ven");
+      pintar();
+    };
+    $("[data-crear]", out).onclick = () => crearSemestre(offer, c);
+  };
+  v.addEventListener("change", (e) => {
+    const code = e.target.dataset?.ramo;
+    if (code === undefined) return;
+    st.sel = e.target.checked ? [...new Set([...st.sel, code])] : st.sel.filter((x) => x !== code);
+    st.idx = 0;
+    cuentas();
+    pintar();
+  });
+  cuentas();
+  pintar();
+}
+
+// un ramo de Teoría (con sus bloques de teoría y ejercicio) y uno de Laboratorio, con el % mínimo de la ULS (como el PDF)
+function crearSemestre(offer, combo) {
+  const ramos = {};
+  for (const x of combo) {
+    if (!x.bl.length) continue;
+    const kind = x.sec[0] === "L" ? "L" : "T", r = (ramos[x.course.code + kind] ||= { name: x.course.name.slice(0, 80), kind, min_pct: kind === "L" ? 70 : 60, slots: [] });
+    r.slots.push(...x.bl.map((b) => ({ weekday: b.d, start_time: hhmm(b.i), end_time: hhmm(b.f) })));
+  }
+  const lista = Object.values(ramos);
+  openDialog(`
+    <form class="space-y-3 p-5" data-nuevo>
+      <h2 class="h2">Crear el semestre con este horario</h2>
+      <p class="muted">Se crea con ${lista.length} ramo${lista.length === 1 ? "" : "s"} y sus bloques, y pasa a ser tu semestre activo. El actual queda guardado: lo vuelves a activar en Semestre.</p>
+      <label class="field">Nombre<input class="input" name="name" required maxlength="60" value="${esc(offer.term.slice(2) + "-" + offer.term[0])}"></label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="field">Primer día de clases<input class="input" name="start_date" type="date" required></label>
+        <label class="field">Último día de clases<input class="input" name="end_date" type="date" required></label>
+      </div>
+      <div class="grid grid-cols-2 gap-2"><button type="button" class="btn" data-close>Cancelar</button><button class="btn-primary">Crear semestre</button></div>
+    </form>`, (d) => {
+    $("[data-nuevo]", d).onsubmit = async (e) => {
+      e.preventDefault();
+      const s = await api("POST", "/semesters", { ...formData(e.target), country_code: "CL" }); // shortcut: la oferta viene de Phoenix (ULS, Chile); otro portal traería su país
+      for (const r of lista) await api("POST", `/semesters/${s.id}/courses`, r);
+      closeDialog();
+      toast(`Semestre ${s.name} creado con ${lista.length} ramo${lista.length === 1 ? "" : "s"}${s.holidays_loaded ? " y feriados" : ""}. Revisa el % mínimo de cada uno.`);
+      location.hash = "#horario";
+    };
+  });
+}
+
 // ---------- router ----------
-const routes = { login, inicio, horario, semestre, perfil, importar, amigos, propuestas, agenda, notas, verificar, restablecer };
+const routes = { login, inicio, horario, semestre, perfil, importar, amigos, propuestas, agenda, notas, verificar, restablecer, armar };
 const PUBLIC = ["login", "verificar", "restablecer"]; // se ven sin sesión (las dos últimas llegan por correo)
 let shown = null; // pantalla que se ve ahora: solo se anima al cambiar de pantalla, no al refrescar la misma
 let renderSeq = 0;

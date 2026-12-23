@@ -1,9 +1,11 @@
 """E2E de la extensión de Chrome. Uso: python tests/e2e_extension.py  (no lo corre pytest).
 Phoenix y Faltapp son simulados: se prueba que la extensión copie Phoenix, abra Faltapp de fondo y decida bien qué
 hacer con la pestaña. Que Faltapp lea lo copiado se prueba con su lector real (readPhoenix de static/app.js)."""
+import base64
 import json
 import tempfile
 import urllib.parse
+import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -13,6 +15,15 @@ PHX = "https://phoenix.cic.userena.cl/modulos/bitacora/alumnos/informacion/"
 FALTAPP = "https://faltapp.appscristianrojo.cl"
 APP = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
 READER = APP[APP.index("const hasClass"):APP.index("const READERS")]
+UNPACK = APP[APP.index("async function unpack"):APP.index("async function importar")]
+
+
+def unpack(arg):
+    """Lo mismo que unpack() de app.js: "z" + base64url de deflate, o el JSON tal cual."""
+    if not arg.startswith("z"):
+        return json.loads(urllib.parse.unquote(arg))
+    raw = base64.urlsafe_b64decode(arg[1:] + "=" * (-len(arg[1:]) % 4))
+    return json.loads(zlib.decompress(raw, -15))
 
 
 def reopen(sw, imp):
@@ -33,15 +44,17 @@ def main():
 
     def phoenix(route):
         name = route.request.url.split("/")[-1]
-        files = {"fx_informacion_asistencia.php": "phoenix_demo.html", "fx_informacion_nota.php": "phoenix_notas_demo.html", "fx_informacion_hoja_vida.php": "phoenix_hoja_vida_demo.html"}
+        files = {"fx_informacion_asistencia.php": "phoenix_demo.html", "fx_informacion_nota.php": "phoenix_notas_demo.html", "fx_informacion_hoja_vida.php": "phoenix_hoja_vida_demo.html",
+                 "fx_informacion_ofertas.php": "phoenix_oferta_demo.html"}
+        if route.request.method == "POST" and name == "fx_informacion_accion.php":  # el clic en un ramo de la oferta: su detalle
+            files[name] = "phoenix_oferta_%s.html" % urllib.parse.parse_qs(route.request.post_data)["id_oferta"][0]
         html = (ROOT / "tests" / "fixtures" / files[name]).read_text(encoding="utf-8") if name in files else "<!doctype html><title>Phoenix</title><p>Inicio"
         route.fulfill(body=html.encode("cp1252", errors="replace"), headers={"content-type": "text/html; charset=iso8859-1"})
 
     def faltapp(route):
         then = 'location.hash = "#inicio"' if mode["faltapp"] == "auto" else 'document.title = "Elige tus ramos · Faltapp"'
-        route.fulfill(content_type="text/html", body=f"""<!doctype html><title>Faltapp</title><script>{READER}
-            window.read = readPhoenix(JSON.parse(decodeURIComponent(location.hash.slice("#importar/".length))).pages);
-            setTimeout(() => {{ {then}; }}, 1500);</script>""")
+        route.fulfill(content_type="text/html", body=f"""<!doctype html><meta charset="utf-8"><title>Faltapp</title><script>{READER}{UNPACK}
+            unpack(location.hash.slice("#importar/".length)).then((d) => {{ window.read = readPhoenix(d.pages); setTimeout(() => {{ {then}; }}, 1500); }});</script>""")
 
     with sync_playwright() as pw:
         ctx = pw.chromium.launch_persistent_context(tempfile.mkdtemp(), channel="chromium",
@@ -56,13 +69,20 @@ def main():
             page.goto(PHX + "fx_informacion_principal.php")
         imp = opened.value
         reopen(sw, imp)
-        sent = json.loads(urllib.parse.unquote(imp.url.split("#importar/", 1)[1]))
-        assert sent["portal"] == "phoenix.cic.userena.cl" and sent["v"] == 4, sent.keys()
+        arg = imp.url.split("#importar/", 1)[1]
+        assert arg.startswith("z")  # comprimido: la oferta son cientos de KB
+        sent = unpack(arg)
+        assert sent["portal"] == "phoenix.cic.userena.cl" and sent["v"] == 5, sent.keys()
+        imp.wait_for_function("window.read")
         read = imp.evaluate("window.read")
         lab = next(r for r in read["asistencia"] if r["section"] == "[L-1]" and r["name"] == "Bases de Datos I")
         assert lab["absent"] == ["2026-08-19", "2026-08-26"] and lab["justified"] == ["2026-09-02"], lab
         assert read["notas"], "no leyó las notas"
         assert read["carrera"] == "Ingeniería en Computación", read["carrera"]
+        # la oferta la sigue oferta.js en el mundo de la página (el clic corre el código de Phoenix y su formulario se intercepta)
+        assert read["oferta"]["term"] == "1-2027", read["oferta"]
+        assert [(c["level"], c["code"], [x["sec"] for x in c["sections"]]) for c in read["oferta"]["courses"]] == [
+            ("7º", "07071", ["T-1", "L-1"]), ("7º", "07073", ["T-1", "L-1", "L-2"]), ("EFG", "991910092", ["L-1"])]
         imp.wait_for_event("close", timeout=10000)
         for _ in range(30):  # la insignia se pone justo después del cierre de la pestaña: puede tardar un instante
             if sw.evaluate("chrome.action.getBadgeText({})") == "✓":
