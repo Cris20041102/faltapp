@@ -117,3 +117,18 @@ def test_estaticos_se_revalidan(client):
     h = register(client)
     url = client.put("/api/me/avatar", headers=h, content=PNG).json()["avatar_url"]
     assert "immutable" in client.get(url).headers["cache-control"]
+
+
+def test_cabeceras_de_seguridad(client):
+    """La sesión vive en el navegador: solo corre código nuestro y nadie puede meter Falven dentro de otra página."""
+    import base64
+    import hashlib
+    import re
+    r = client.get("/")
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["strict-transport-security"] == "max-age=31536000"
+    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', r.text)[1]
+    script_src = re.search(r"script-src ([^;]+)", csp)[1].split()
+    # el único script en línea va permitido por su huella: si se edita, hay que poner la nueva en index.html
+    (inline,) = re.findall(r"<script>(.*?)</script>", r.text, re.S)
+    assert script_src == ["'self'", f"'sha256-{base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode()}'"]

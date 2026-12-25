@@ -164,3 +164,25 @@ def test_usuario_larguisimo_no_rompe_el_limite(client):
     assert client.post("/api/auth/login", json={"username": largo, "password": "mala"}).status_code == 401
     with client.db() as db:
         assert [len(r.key) for r in db.query(RateLimit).all()] == [80]
+
+
+def test_cambiar_la_clave_con_la_sesion_abierta(client):
+    h = register(client, "ana", "secreto1")
+    cambiar = lambda actual, nueva: client.put("/api/me/password", headers=h, json={"current": actual, "password": nueva})
+    assert cambiar("otra-cosa", "nueva123").status_code == 403  # y no 401: con 401 la app cierra la sesión
+    assert cambiar("secreto1", "corta").status_code == 422
+    assert client.get("/api/me", headers=h).status_code == 200
+    r = cambiar("secreto1", "nueva123")
+    assert r.status_code == 200, r.text
+    assert client.get("/api/me", headers=h).status_code == 401  # las sesiones con la clave anterior dejan de valer
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).json()["username"] == "ana"  # quien la cambió sigue dentro
+    assert client.post("/api/auth/login", json={"username": "ana", "password": "nueva123"}).status_code == 200
+
+
+def test_confirmar_la_clave_tiene_limite_de_intentos(client):
+    """Con una sesión ajena abierta tampoco se pueden probar claves al azar, ni alternando entre cambiarla y eliminar la cuenta."""
+    h = register(client, "ana", "secreto1")
+    mala = lambda: client.put("/api/me/password", headers=h, json={"current": "mala", "password": "nueva123"}).status_code
+    assert [mala() for _ in range(5)] == [403] * 5
+    assert client.request("DELETE", "/api/me", headers=h, json={"password": "secreto1"}).status_code == 429
+    assert client.get("/api/me", headers=h).status_code == 200

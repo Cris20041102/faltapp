@@ -109,6 +109,8 @@ let ME = null;
 
 // bad: true = error, "aviso" = advertencia. undo (opcional): función que revierte lo recién hecho; el aviso trae un botón «Deshacer» y dura el doble
 function toast(msg, bad = false, undo) {
+  const box = $("#toast");
+  if (bad && [...box.children].some((x) => x.textContent === msg)) return; // ya se está viendo (sin internet fallan varias cosas a la vez)
   const el = document.createElement("div");
   el.className = `pointer-events-auto flex max-w-sm items-center gap-2 rounded-control px-4 py-2.5 text-sm font-bold shadow-lg ${bad === "aviso" ? "bg-warn-soft text-warn" : bad ? "bg-bad-soft text-bad" : "bg-hero text-hero-fg"}`;
   el.innerHTML = `${icon(bad === "aviso" ? "limit" : bad ? "error" : "check")}<span></span>`;
@@ -121,7 +123,8 @@ function toast(msg, bad = false, undo) {
     el.append(b);
   }
   el.classList.add("toast-in");
-  $("#toast").append(el);
+  box.append(el);
+  box.togglePopover?.(false); box.togglePopover?.(true); // vuelve a quedar arriba de todo: detrás de un cuadro abierto no se lee
   setTimeout(() => { el.classList.add("toast-out"); setTimeout(() => el.remove(), 250); }, undo ? 7000 : 3500);
 }
 
@@ -150,12 +153,14 @@ async function api(method, path, body, opts) {
   const synced = (f ? f.gen : 0) === gen; // nada cambió desde que se trajo (o desde que se abrió la app)
   if (saved && f && synced && Date.now() - f.at < FRESH_MS) return JSON.parse(saved); // recién traído: no se vuelve a pedir
   if (method !== "GET") gen++;
-  const g = gen, net = waking(request(method, path, body, opts));
+  const g = gen, net = waking(request(method, path, body, { ...opts, saved }));
   if (method !== "GET") net.then(() => gen++, () => gen++); // lo pedido mientras el cambio iba en camino tampoco es confiable
   if (key) net.then((d) => { store.set(key, JSON.stringify(d)); fetched[key] = { gen: g, at: Date.now() }; }, () => {});
   if (!saved) return net;
   const late = Symbol();
-  const first = synced || slow ? late : await Promise.race([net, new Promise((r) => setTimeout(r, SLOW_MS, late))]);
+  const first = synced || slow ? late : await Promise.race([
+    net.catch((e) => { if (e.offline) return late; throw e; }), // sin internet, lo guardado es lo que hay
+    new Promise((r) => setTimeout(r, SLOW_MS, late))]);
   if (first !== late) return first;
   // se muestra lo guardado; si llega algo distinto la pantalla se actualiza sola (salvo que ya haya escrito algo: no se le borra)
   net.then((d) => {
@@ -166,15 +171,22 @@ async function api(method, path, body, opts) {
   return JSON.parse(saved);
 }
 
-async function request(method, path, body, { quiet = false } = {}) {
+async function request(method, path, body, { quiet = false, saved } = {}) {
+  const t = token, auth = path.startsWith("/auth");
   const r = await fetch("/api" + path, {
     method,
-    headers: { ...(body instanceof Blob ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) },
+    headers: { ...(body instanceof Blob ? {} : { "Content-Type": "application/json" }), ...(t ? { Authorization: "Bearer " + t } : {}) },
     body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    const msg = method === "GET" || auth ? "Sin conexión: revisa tu internet" : "Sin conexión: no se guardó. Inténtalo de nuevo";
+    if (!quiet && !saved) toast(msg, true); // con copia guardada se muestra esa
+    throw Object.assign(new Error(msg), { offline: true });
   });
-  if (r.status === 401 && !path.startsWith("/auth")) {
-    if (token) toast("Tu sesión se cerró. Vuelve a entrar", true); // venció, o cambiaron la contraseña desde otro aparato
-    logout();
+  if (r.status === 401 && !auth) {
+    if (t && t === token) { // venció, o cambiaron la contraseña desde otro aparato (si la cambió aquí, esta petición salió con la sesión anterior)
+      toast("Tu sesión se cerró. Vuelve a entrar", true);
+      logout();
+    }
     throw new Error("Sesión expirada");
   }
   if (r.status === 204) return null;
@@ -574,19 +586,22 @@ const ifSkip = (c, past) => {
 const undoAbsences = (method, body) => async () => { await api(method, "/absences", body); render(); };
 
 const abiertos = new Set(); // ramos con el detalle desplegado: siguen así al refrescar la pantalla
-function courseCard(c) {
-  // mismos cortes que el calendario: con 1 falta el próximo día queda «justo en el límite»; con 0, ya no puede
-  const col = COLOR[c.quedan > 1 ? "verde" : c.quedan === 1 ? "amarillo" : "rojo"];
+function courseCard(c, fin) {
+  // mismos cortes que el calendario: con 1 falta el próximo día queda «justo en el límite»; con 0, ya no puede.
+  // Terminadas las clases (fin) no quedan faltas que contar: cumplió el mínimo o no, y con qué nota va
+  const nivel = c.quedan < 0 ? "rojo" : fin || c.quedan > 1 ? "verde" : c.quedan ? "amarillo" : "rojo", col = COLOR[nivel];
+  const r = fin && gradeCalc(c.grades);
+  const numero = !fin ? c.quedan : c.dictadas ? `${Math.floor((100 * (c.dictadas - c.reales)) / c.dictadas)}%` : "—"; // hacia abajo: 69,6% no alcanza el 70%
   const just = c.justificadas ?? 0, pct = (n) => `${Math.round((100 * n) / c.dictadas)}%`; // ??: copia guardada de antes
   return `
-    <article data-course="${c.id}" class="overflow-hidden rounded-panel border bg-surface ${c.quedan > 1 ? "border-line" : c.quedan === 1 ? "border-warn/45" : "border-bad/50"}">
+    <article data-course="${c.id}" class="overflow-hidden rounded-panel border bg-surface ${{ verde: "border-line", amarillo: "border-warn/45", rojo: "border-bad/50" }[nivel]}">
       <details class="group/ramo" data-detalle="${c.id}" ${abiertos.has(c.id) ? "open" : ""}>
         <summary class="grid min-h-[86px] grid-cols-[64px_minmax(0,1fr)_16px] items-center gap-2.5 rounded-panel px-2.5 py-2 hover:bg-soft focus-visible:-outline-offset-2 lg:gap-3 lg:px-3">
-          <span data-quedan class="grid h-16 place-items-center rounded-control font-display text-[44px] font-bold leading-none tracking-[-.055em] tabular-nums ${col.soft}">${c.quedan}</span>
+          <span data-quedan class="grid h-16 place-items-center rounded-control font-display ${fin ? "text-[23px]" : "text-[44px]"} font-bold leading-none tracking-[-.055em] tabular-nums ${col.soft}">${numero}</span>
           <span class="min-w-0">
             <span class="block text-[15px] font-extrabold leading-tight">${esc(c.name)}</span>
-            <span class="mt-0.5 block text-sm leading-tight text-muted">${c.kind === "L" ? "Lab" : "Teoría"} · ${c.min_pct}%</span>
-            <span class="chip mt-1 ${col.soft}">${icon(col.icon, 15)}${c.quedan < 0 ? "Reprobado por asistencia" : col.label}</span>
+            <span class="mt-0.5 block text-sm leading-tight text-muted">${c.kind === "L" ? "Lab" : "Teoría"} · ${fin ? "mínimo " : ""}${c.min_pct}%</span>
+            <span class="chip mt-1 ${col.soft}">${icon(col.icon, 15)}${c.quedan < 0 ? "Reprobado por asistencia" : fin ? "Cumpliste la asistencia" : col.label}</span>
           </span>
           ${icon("down", 16, "text-muted group-open/ramo:rotate-180")}
         </summary>
@@ -597,6 +612,7 @@ function courseCard(c) {
           ${c.justified?.length ? `<p class="flex gap-1.5">${icon("justified", 16, "mt-0.5 text-brand")}<span>Justificadas: ${c.justified.map(shortDate).join(", ")}</span></p>` : ""}
         </div>
       </details>
+      ${r ? `<p class="border-t border-line px-3 py-2 text-sm font-bold ${{ red: "text-bad", yellow: "text-warn" }[riskOf(r)] || "text-brand"}">${gradeText(r)}</p>` : ""}
       ${c.faltar_todo ? `<p class="flex gap-1.5 border-t border-line bg-good-soft px-3 py-2 text-sm font-bold text-good">${icon("secured", 17, "mt-0.5")}<span>Ya puedes faltar a todas las que quedan (${c.restantes - c.planeadas})</span></p>` : ""}
       ${c.ir_seguido ? `<p class="flex gap-1.5 border-t border-line px-3 py-2 text-sm text-muted">${icon("streak", 17, "mt-0.5 text-brand")}<span>Ve a ${c.ir_seguido.clases === 1 ? "la próxima clase" : `las próximas ${c.ir_seguido.clases} clases`} (hasta el ${shortDate(c.ir_seguido.hasta)}) y después puedes faltar a ${c.ir_seguido.luego === 1 ? "la que queda" : `las ${c.ir_seguido.luego} que quedan`}</span></p>` : ""}
     </article>`;
@@ -614,15 +630,23 @@ const BOLETOS = `<svg aria-hidden="true" class="h-auto w-full" viewBox="0 0 265 
   </g><circle cx="49" cy="128" r="3" fill="currentColor"/><circle cx="222" cy="45" r="3" fill="currentColor"/>
 </svg>`;
 
+const ARMAR = `
+      <section class="flex h-full flex-wrap items-center justify-between gap-3 rounded-panel bg-hero p-4 text-hero-fg lg:p-5">
+        <div class="min-w-[170px] flex-1"><p class="mb-1 flex items-center gap-2 text-sm font-bold text-art">${icon("horario", 20)}Próximo semestre</p><h2 class="h2 !text-hero-fg">Arma tu próximo semestre</h2><p class="mt-1 text-sm">Todas las combinaciones de secciones sin topes, y en cuáles coincides con tus amigos.</p></div>
+        <a href="#armar" aria-label="Arma tu próximo semestre" class="inline-flex min-h-11 items-center gap-1.5 rounded-control bg-hero-fg px-3 text-sm font-extrabold text-hero">Ver ${icon("next", 17)}</a>
+      </section>`;
+
 async function inicio(v) {
   const sem = await activeSemester();
   if (!sem) { location.hash = "#semestre"; return; }
   const [s, pstate] = await Promise.all([api("GET", `/semesters/${sem.id}/summary?today=${today()}`), pushState()]);
   const pushBanner = ["off", "ios"].includes(pstate) && !store.get("push-banner-off");
   const careerBanner = !ME.career && !store.get("career-banner-off");
+  const mailBanner = s.courses.length && ME.mail_on && !ME.email && !store.get("mail-banner-off");
+  const fin = today() > s.semester.end_date; // terminaron las clases: cómo quedó cada ramo y el paso al próximo semestre
   const wd = Object.entries(s.weekdays);
   // las 2 últimas jornadas con clases (hasta hoy): marcar una falta es 1 toque, sin buscar en el calendario
-  const recent = Object.keys(s.calendar).filter((d) => d <= today() && s.calendar[d] !== "gris").sort().slice(-2).reverse();
+  const recent = fin ? [] : Object.keys(s.calendar).filter((d) => d <= today() && s.calendar[d] !== "gris").sort().slice(-2).reverse();
   const dayLabel = (d) => (d === today() ? "Hoy" : d === iso(new Date(Date.now() - 864e5)) ? "Ayer" : longDate(d));
   // topes: en ese bloque va a un ramo y el otro queda como falta desde hoy (o se turna y marca día a día)
   const absent = new Set(s.absences.map((a) => `${a.slot_id}|${a.date}`));
@@ -659,16 +683,19 @@ async function inicio(v) {
   const aviso = (attr, ic, title, text, action, off) => `
     <section ${attr} class="flex flex-wrap items-center gap-2.5 rounded-panel border border-line bg-soft px-3 py-2.5 sm:px-4">
       ${icon(ic, 22, "text-brand")}<div class="min-w-[170px] flex-1 text-sm"><p class="font-extrabold">${title}</p><p class="text-muted">${text}</p></div>
-      ${action}<button ${off} class="grid h-11 w-11 place-items-center rounded-control hover:bg-surface" aria-label="Cerrar aviso">${icon("close", 19)}</button>
+      ${action}<button ${off} class="ml-auto grid h-11 w-11 place-items-center rounded-control hover:bg-surface" aria-label="Cerrar aviso">${icon("close", 19)}</button>
     </section>`;
   const orden = [...s.courses].sort((a, b) => a.quedan - b.quedan); // primero los ramos con menos margen
   v.innerHTML = `
     <header class="mb-4 flex items-end justify-between gap-2 border-b border-line pb-3 lg:mb-5">
-      <div class="min-w-0"><p class="mb-1 flex items-center gap-2 text-sm font-extrabold text-brand"><span class="h-2 w-2 shrink-0 rounded-full bg-accent"></span>Semestre · ${esc(sem.name)}</p><h1 class="font-display text-[26px] font-bold leading-none tracking-[-.05em] lg:text-[32px]">Inicio</h1></div>
+      <div class="min-w-0"><p class="mb-1 flex items-center gap-2 text-sm font-extrabold text-brand"><span class="h-2 w-2 shrink-0 rounded-full bg-accent"></span><span><span class="max-sm:hidden">Semestre · </span>${esc(sem.name)}</span></p><h1 class="font-display text-[26px] font-bold leading-none tracking-[-.05em] lg:text-[32px]">Inicio</h1></div>
       <div class="flex shrink-0 gap-1.5 sm:gap-2">${[["importar", "Importar de Phoenix", "Phoenix", "import"], ["semestre", "Fechas y feriados", "Feriados", "agenda"]].map(([to, label, short, ic]) => `
         <a href="#${to}" aria-label="${label}" class="btn !px-2 sm:!px-3.5">${icon(ic, 18, "text-brand")}<span class="hidden min-[380px]:inline sm:hidden">${short}</span><span class="hidden sm:inline">${label}</span></a>`).join("")}</div>
     </header>
     <div class="stack">
+    ${mailBanner ? aviso("data-mail-banner", "mail", "Agrega un correo", "Si olvidas tu contraseña, te mandamos un enlace para recuperar tu cuenta.", `<a href="#perfil/correo" class="btn">Agregar correo</a>`, "data-mail-dismiss") : ""}
+    ${fin ? `<div>${ARMAR}
+      <p class="mt-1 text-sm text-muted">¿Ya sabes tu horario? <a href="#semestre/nuevo" class="link inline-flex min-h-11 items-center">Crea tu próximo semestre</a></p></div>` : ""}
     ${topes.length ? `<div class="grid items-start gap-3 xl:grid-cols-2">${topes.map(tope).join("")}</div>` : ""}
     ${s.courses.length && s.courses.every((c) => c.faltar_todo) ? `
       <section class="flex gap-3 rounded-panel bg-good-soft p-4 text-good lg:p-5">${icon("secured", 24)}
@@ -683,41 +710,43 @@ async function inicio(v) {
             ${needText(r) ? `<span class="block font-bold ${riskOf(r) === "red" ? "text-bad" : riskOf(r) === "yellow" ? "text-warn" : "text-brand"}">${needText(r)}</span>` : ""}</li>`).join("")}</ul>
       </section>` : ""}
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,.53fr)] lg:gap-6">
-      <div class="stack">
+      <div class="contents lg:block lg:space-y-6">
         ${s.courses.length ? `
-        <section>
+        <section ${fin ? "data-cierre" : ""} class="order-first">
           <div class="mb-3 flex items-end justify-between gap-2">
-            <div><p class="mb-1 text-sm font-extrabold text-brand">Tus ramos</p><h2 class="font-display text-[32px] font-bold leading-none tracking-[-.048em] xl:text-[40px]">Faltas disponibles</h2></div>
-            <span class="shrink-0 rounded-control border border-line bg-surface px-2 py-1 text-sm font-bold text-muted">${s.courses.length} ramo${s.courses.length === 1 ? "" : "s"}</span>
+            <div><p class="mb-1 text-sm font-extrabold text-brand">${fin ? `Terminó el ${longDate(s.semester.end_date).split(" ").slice(1).join(" ")}` : "Tus ramos"}</p><h2 class="font-display text-[32px] font-bold leading-none tracking-[-.048em] xl:text-[40px]">${fin ? "Asistencia final" : "Faltas disponibles"}</h2></div>
+            <span class="shrink-0 rounded-control border border-line bg-surface px-2 py-1 text-sm font-bold text-muted">${fin ? `${s.courses.filter((c) => c.quedan >= 0).length} de ${s.courses.length} cumplidos` : `${s.courses.length} ramo${s.courses.length === 1 ? "" : "s"}`}</span>
           </div>
-          <div class="grid items-start gap-2 xl:grid-cols-2">${orden.map(courseCard).join("")}</div>
-        </section>
+          <div class="grid items-start gap-2 xl:grid-cols-2">${orden.map((c) => courseCard(c, fin)).join("")}</div>
+          ${fin ? `<p class="muted mt-2">Según las faltas que marcaste o importaste.</p>` : ""}
+        </section>` : `
+        <section class="card text-center">
+          <p class="font-bold">Aún no cargas tu horario.</p>
+          <a href="#horario" class="btn-primary mt-3">Cargar horario</a>
+        </section>`}
+        ${s.courses.length && !fin ? `
         <section class="relative isolate overflow-hidden rounded-panel bg-hero p-4 text-hero-fg lg:px-5">
           <div class="pointer-events-none absolute right-0 top-0 -z-10 w-[29%] max-w-[180px] text-art lg:right-3 lg:w-[32%]">${BOLETOS}</div>
           <h2 class="max-w-[69%] font-display text-lg font-bold leading-tight lg:text-xl">Días completos que aún puedes faltar</h2>
           <div class="mt-3 grid gap-1.5 ${wd.length > 5 ? "grid-cols-6" : "grid-cols-5"} sm:max-w-[66%]">${wd.map(([w, n]) => `
             <div class="flex flex-wrap items-center justify-center gap-x-1.5 rounded-control bg-hero-chip py-1.5 text-sm font-bold" title="Puedes faltar ${n} ${DAYS[w].toLowerCase()} más"><span>${SHORT[w]}</span><strong class="tabular-nums">${n}</strong></div>`).join("")}
           </div>
-        </section>` : `
-        <section class="card text-center">
-          <p class="font-bold">Aún no cargas tu horario.</p>
-          <a href="#horario" class="btn-primary mt-3">Cargar horario</a>
-        </section>`}
-        ${s.days.total ? `
+        </section>` : ""}
+        ${s.days.total && !fin ? `
         <section data-progress class="card !py-3.5">
           <h2 class="flex items-center justify-between gap-2 text-sm font-extrabold"><span>Llevas ${s.days.done} de ${s.days.total} días de clases</span><span class="tabular-nums text-brand">${Math.round((100 * s.days.done) / s.days.total)}%</span></h2>
           <div class="my-2 h-1.5 overflow-hidden rounded-full bg-soft"><div class="h-full rounded-full bg-accent" style="width:${Math.round((100 * s.days.done) / s.days.total)}%"></div></div>
-          <p class="text-sm text-muted">${s.days.total - s.days.done ? `Quedan ${s.days.total - s.days.done} días de clases` : "Se terminaron las clases del semestre"}</p>
+          <p class="text-sm text-muted">${today() < s.semester.start_date ? `Las clases parten el ${longDate(s.semester.start_date).toLowerCase()}` : s.days.total - s.days.done ? `Quedan ${s.days.total - s.days.done} días de clases` : "Se terminaron las clases del semestre"}</p>
         </section>` : ""}
         ${s.ir_seguido ? `
         <section data-ir class="flex gap-2.5 rounded-panel border border-line bg-soft p-4 text-sm font-bold">${icon("streak", 22, "text-brand")}
           <p>Si vas seguido ${s.ir_seguido.dias === 1 ? "el próximo día de clases" : `los próximos ${s.ir_seguido.dias} días de clases`} (hasta el ${longDate(s.ir_seguido.hasta).toLowerCase()}), después puedes faltar a todo lo que queda del semestre.</p>
         </section>` : ""}
       </div>
-      <div class="stack">
-        <section class="card !px-3 sm:!px-4 lg:!px-5"><h2 class="h2 mb-2 flex items-center gap-2">${icon("agenda", 22, "text-brand")}Calendario</h2><div id="cal"></div>${legend(undefined, true)}</section>
+      <div class="contents lg:block lg:space-y-6">
+        <section class="card !px-3 sm:!px-4 lg:!px-5"><h2 class="h2 mb-2 flex items-center gap-2">${icon("agenda", 22, "text-brand")}Calendario</h2><div id="cal"></div>${legend(fin ? ["falta", "asistio"] : undefined, true)}</section>
         ${s.courses.length && recent.length ? `
-        <section class="card">
+        <section id="fuiste" class="card -order-1 scroll-mt-4">
           <h2 class="h2 flex items-center gap-2">${icon("check", 22, "text-brand")}¿Fuiste a clases?</h2>
           <p class="muted mt-1.5">Toca la clase a la que faltaste.</p>${recent.map((d) => {
             const marked = new Set(s.absences.filter((a) => a.date === d).map((a) => a.slot_id));
@@ -738,10 +767,10 @@ async function inicio(v) {
   $$("[data-detalle]", v).forEach((d) => (d.ontoggle = () => abiertos[d.open ? "add" : "delete"](Number(d.dataset.detalle))));
   const tests = new Set(s.events.filter((e) => e.kind === "prueba").map((e) => e.date));
   bindPush(v);
-  const dismiss = $("[data-push-dismiss]", v);
-  if (dismiss) dismiss.onclick = () => { store.set("push-banner-off", "1"); render(); };
-  const careerOff = $("[data-career-dismiss]", v);
-  if (careerOff) careerOff.onclick = () => { store.set("career-banner-off", "1"); render(); };
+  for (const k of ["push", "career", "mail"]) {
+    const off = $(`[data-${k}-dismiss]`, v);
+    if (off) off.onclick = () => { store.set(`${k}-banner-off`, "1"); render(); };
+  }
   $$("[data-quick]", v).forEach((b) => (b.onclick = async () => {
     const on = b.getAttribute("aria-pressed") !== "true", body = { date: b.dataset.quick, slot_ids: [Number(b.dataset.slotId)] };
     const r = await api(on ? "POST" : "DELETE", "/absences", body);
@@ -850,11 +879,7 @@ async function horario(v) {
   const choca = (x) => topes.flatMap(([a, b]) => (a.id === x.id ? [b] : b.id === x.id ? [a] : []));
   v.innerHTML = `
     ${titulo("Horario", { kicker: esc(sem.name), desc: "Agrega una clase o toca una clase para editarla. Teoría y laboratorio van como ramos separados.", tools: `<button data-nueva class="btn-primary">${icon("add")}Agregar clase</button>` })}
-    <div class="split mb-5">
-      <section class="flex h-full flex-wrap items-center justify-between gap-3 rounded-panel bg-hero p-4 text-hero-fg lg:p-5">
-        <div class="min-w-[170px] flex-1"><p class="mb-1 flex items-center gap-2 text-sm font-bold text-art">${icon("horario", 20)}Próximo semestre</p><h2 class="h2 !text-hero-fg">Arma tu próximo semestre</h2><p class="mt-1 text-sm">Todas las combinaciones de secciones sin topes, y en cuáles coincides con tus amigos.</p></div>
-        <a href="#armar" aria-label="Arma tu próximo semestre" class="inline-flex min-h-11 items-center gap-1.5 rounded-control bg-hero-fg px-3 text-sm font-extrabold text-hero">Ver ${icon("next", 17)}</a>
-      </section>
+    <div class="split mb-5">${ARMAR}
       <section class="card flex h-full flex-wrap items-center justify-between gap-3 border-dashed">
         <div class="min-w-[155px] flex-1"><h2 class="h2">¿Eres de la ULS?</h2><p class="muted mt-1">Sube el PDF de tu horario y se cargan solos tus ramos.</p></div>
         <label class="btn relative cursor-pointer">${icon("import", 17)}Subir PDF<input type="file" accept="application/pdf" class="sr-only" aria-label="Subir PDF de horario ULS" data-pdf></label>
@@ -966,9 +991,9 @@ function slotDialog(full, weekday, course = null, slot = null) {
 }
 
 // ---------- semestre ----------
-async function semestre(v) {
+async function semestre(v, arg) {
   const list = await api("GET", "/semesters");
-  const act = list.find((s) => s.active);
+  const act = list.find((s) => s.active), fin = act?.end_date < today();
   const full = act && (await api("GET", `/semesters/${act.id}`));
   const countryOpts = Object.entries(COUNTRIES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   const newForm = `
@@ -981,7 +1006,7 @@ async function semestre(v) {
       <button class="btn-primary sm:col-span-2">Crear semestre</button>
     </form>`;
   v.innerHTML = act ? `
-    ${titulo("Semestre", { back: "inicio" })}
+    ${titulo("Semestre", { back: "inicio", desc: fin ? `${esc(act.name)} ya terminó. Crea el próximo para seguir llevando tus faltas.` : "" })}
     <div class="split"><div class="stack"><section class="card">
       <h2 class="h2">${esc(act.name)}</h2>
       <form data-edit class="mt-3 grid grid-cols-2 gap-3">
@@ -994,7 +1019,7 @@ async function semestre(v) {
     ${list.length > 1 ? `<section class="card"><h2 class="h2">Otros semestres</h2><ul class="mt-2 divide-y divide-line">${list.filter((s) => !s.active).map((s) => `
       <li class="flex items-center justify-between gap-2 py-2 text-sm"><span>${esc(s.name)}</span><span class="flex gap-2">
       <button data-activate="${s.id}" class="btn">Activar</button><button data-del-sem="${s.id}" class="btn-danger">Eliminar</button></span></li>`).join("")}</ul></section>` : ""}
-    <details class="card group/nuevo"><summary class="flex min-h-11 items-center justify-between font-bold">Nuevo semestre${icon("down", 18, "group-open/nuevo:rotate-180")}</summary><div class="mt-3">${newForm}</div></details>
+    <details id="nuevo" class="card group/nuevo scroll-mt-4" ${fin || arg ? "open" : ""}><summary class="flex min-h-11 items-center justify-between font-bold">Nuevo semestre${icon("down", 18, "group-open/nuevo:rotate-180")}</summary><div class="mt-3">${newForm}</div></details>
     </div>
     <section class="card">
       <h2 class="h2">Días sin clases</h2>
@@ -1016,8 +1041,11 @@ async function semestre(v) {
   const nf = $("[data-new]", v);
   nf.preset.onchange = () => {
     const c = CALENDARS[nf.preset.value];
-    if (c) Object.entries({ name: c.name, start_date: c.start, end_date: c.end, country_code: c.country }).forEach(([k, val]) => (nf.elements[k].value = val));
+    if (!c) return nf.reset(); // «Otro»: en blanco para escribirlo
+    Object.entries({ name: c.name, start_date: c.start, end_date: c.end, country_code: c.country }).forEach(([k, val]) => (nf.elements[k].value = val));
   };
+  const prox = CALENDARS.findIndex((c) => c.end >= today() && !list.some((s) => s.name === c.name)); // el que viene (o el actual) y aún no crea
+  if (prox >= 0) { nf.preset.value = prox; nf.preset.onchange(); }
   nf.onsubmit = async (e) => {
     e.preventDefault();
     const { preset, ...body } = formData(nf);
@@ -1155,7 +1183,7 @@ async function perfil(v) {
       <p class="muted">${ME.has_recovery ? "Ya tienes uno. Si lo perdiste, crea otro: el anterior deja de servir." : "Si olvidas tu contraseña, con este código recuperas tu cuenta. Aún no tienes uno."}</p>
       <button data-recovery class="${ME.has_recovery ? "btn" : "btn-primary"} mt-2">${ME.has_recovery ? "Crear uno nuevo" : "Crear código"}</button></section>
     ${ME.mail_on ? `
-    <section data-email-card class="card"><h2 class="h3">${icon("mail", 21)}Correo de recuperación</h2>
+    <section id="correo" data-email-card class="card scroll-mt-4"><h2 class="h3">${icon("mail", 21)}Correo de recuperación</h2>
       <p class="muted">${ME.email ? `Confirmado: <b>${esc(ME.email)}</b>. Si olvidas tu contraseña, ahí te mandamos un enlace para cambiarla.` : "Si olvidas tu contraseña y no tienes tu código, te mandamos un enlace a tu correo para cambiarla."}</p>
       <form data-email class="mt-2 space-y-2">
         <label class="field">${ME.email ? "Cambiar por otro correo" : "Correo"}<input class="input" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="tu@correo.cl"></label>
@@ -1163,8 +1191,16 @@ async function perfil(v) {
         ${ME.email ? `<button type="button" data-email-off class="btn">Quitar correo</button>` : ""}
       </form>
     </section>` : ""}
+    <details class="card group/clave"><summary class="flex min-h-11 items-center justify-between gap-2"><span class="h3">${icon("secured", 21)}Cambiar contraseña</span>${icon("down", 18, "group-open/clave:rotate-180")}</summary>
+      <form data-password class="mt-3 space-y-3">
+        <input class="hidden" autocomplete="username" value="${esc(ME.username)}">
+        <label class="field">Contraseña actual<input class="input" name="current" type="password" autocomplete="current-password" required maxlength="100"></label>
+        <label class="field">Contraseña nueva<input class="input" name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="100"></label>
+        <button class="btn-primary">Guardar contraseña</button>
+      </form></details>
     <div class="flex flex-wrap gap-2"><a href="#semestre" class="btn">${icon("agenda")}Semestre, fechas y feriados</a>
-    <button data-logout class="btn">${icon("logout")}Cerrar sesión</button></div>
+    <button data-logout class="btn">${icon("logout")}Cerrar sesión</button>
+    <button data-borrar class="btn-danger">${icon("trash", 17)}Eliminar mi cuenta</button></div>
     </div></div>`;
   $("[data-profile]", v).onsubmit = async (e) => {
     e.preventDefault();
@@ -1182,6 +1218,27 @@ async function perfil(v) {
   };
   const del = $("[data-noavatar]", v);
   if (del) del.onclick = async () => { await api("DELETE", "/me/avatar"); ME = await api("GET", "/me"); render(); };
+  $("[data-password]", v).onsubmit = async (e) => {
+    e.preventDefault();
+    const { token: t } = await api("PUT", "/me/password", formData(e.target));
+    token = t; store.set("token", t); // la sesión de antes ya no vale, tampoco aquí
+    toast("Contraseña cambiada. Se cerraron tus otras sesiones");
+    render();
+  };
+  $("[data-borrar]", v).onclick = () => openDialog(`
+    <form class="space-y-3 p-5">
+      ${dlgTitulo("Eliminar mi cuenta", "Se borran para siempre tus semestres, faltas, notas, agenda, amigos y propuestas. No se puede deshacer.")}
+      <label class="field">Tu contraseña<input class="input" name="password" type="password" autocomplete="current-password" required maxlength="100"></label>
+      <div class="grid grid-cols-2 gap-2"><button type="button" class="btn" data-close>Cancelar</button><button class="btn-danger">Eliminar para siempre</button></div>
+    </form>`, (d) => {
+    $("form", d).onsubmit = async (e) => {
+      e.preventDefault();
+      await api("DELETE", `/me?today=${today()}`, formData(e.target));
+      closeDialog();
+      logout();
+      toast("Eliminamos tu cuenta");
+    };
+  });
   $("[data-logout]", v).onclick = logout;
   $("[data-recovery]", v).onclick = newRecovery;
   const mailForm = $("[data-email]", v), mailOff = $("[data-email-off]", v);
@@ -1207,7 +1264,7 @@ async function amigos(v) {
   const [f, sug] = await Promise.all([api("GET", "/friends"), api("GET", "/friends/suggestions")]);
   const common = (n) => (n ? `${n} amigo${n > 1 ? "s" : ""} en común` : "Nuevo en Falven");
   v.innerHTML = `
-    ${titulo("Amigos", { desc: `Tu usuario es <b>@${esc(ME.username)}</b>. Compártelo para que te agreguen.` })}
+    ${titulo("Amigos", { desc: `Tu usuario es <b>@${esc(ME.username)}</b>. Compártelo para que te agreguen.`, tools: `<button data-invitar class="btn-primary">${icon("amigos")}Invitar</button>` })}
     <form data-add class="card mb-5 flex gap-2">
       <input class="input !mt-0" name="username" required placeholder="Usuario de tu amigo" aria-label="Usuario de tu amigo" autocapitalize="none">
       <button class="btn-primary shrink-0">${icon("add", 17)}Agregar</button>
@@ -1222,6 +1279,12 @@ async function amigos(v) {
     ${sug.length ? `<section class="card"><h2 class="h2">Personas que quizás conozcas</h2><ul class="divide-y divide-line">${sug.map((u) => person(u, `<button data-suggest="${esc(u.username)}" class="btn-primary">Agregar</button>`, common(u.mutual))).join("")}</ul></section>` : ""}
     ${f.outgoing.length ? `<section class="card"><h2 class="h2">Enviadas</h2><ul class="divide-y divide-line">${f.outgoing.map((u) => person(u, `<button data-remove="${u.id}" class="btn">Cancelar</button>`)).join("")}</ul></section>` : ""}
     </div></div>`;
+  $("[data-invitar]", v).onclick = async () => {
+    const d = { text: `Uso Falven para saber cuántas clases puedo faltar. Agrégame: soy @${ME.username}`, url: location.origin };
+    if (navigator.share) return navigator.share(d).catch(() => {}); // cerró el menú de compartir sin elegir
+    const todo = `${d.text} ${d.url}`;
+    try { await navigator.clipboard.writeText(todo); toast("Invitación copiada: pégala en un chat"); } catch { toast(todo); }
+  };
   $("[data-add]", v).onsubmit = async (e) => {
     e.preventDefault();
     const r = await api("POST", "/friends", formData(e.target));
@@ -1658,8 +1721,16 @@ async function importar(v, arg) {
   if (!asis.length && !ph.length) { if (d?.oferta && ME.career) { location.hash = "#armar"; return; } return importHelp(v); }
   if (stale) toast("Tu marcador de Phoenix está desactualizado: bórralo y vuelve a guardarlo desde Importar (el nuevo ya no hay que renovarlo)", true);
   else if (portal && !d.carrera && !ME.career) toast("Para traer tu carrera, vuelve a guardar el marcador desde Importar", true);
-  const sem = await activeSemester();
-  if (!sem) { location.hash = "#semestre"; return; }
+  // Phoenix muestra un semestre a la vez y demora en pasar al siguiente: lo que trae va al de esas fechas, aunque el activo ya sea otro
+  const sems = await api("GET", "/semesters"), act = sems.find((s) => s.active);
+  const fechas = [...asis.flatMap((r) => [...r.absent, ...r.present]), ...ph.flat().flatMap((r) => r.evals.map((e) => e.date))].filter(Boolean).sort();
+  const sem = [act, ...sems].find((s) => s && (!fechas.length || (fechas[0] <= s.end_date && fechas.at(-1) >= s.start_date)));
+  if (!sem) {
+    const antes = act && fechas.at(-1) < act.start_date;
+    if (act) toast(antes ? "Phoenix todavía muestra un semestre anterior: no hay nada que importar" : "Phoenix ya muestra otro semestre: créalo para traer tus faltas y notas", "aviso");
+    location.hash = !antes ? "#semestre/nuevo" : d.oferta && ME.career ? "#armar" : "#inicio";
+    return;
+  }
   const { courses } = await api("GET", `/semesters/${sem.id}`);
   const gs = asignaturas(courses), map = pmap();
   const top = (list, name) => list.map((x) => [similar(x[1], name), x]).sort((a, b) => b[0] - a[0]).find(([n]) => n > 0.5)?.[1][0];
@@ -1692,6 +1763,7 @@ async function importar(v, arg) {
         items: its.map((i) => (i.weight ? i : { ...i, weight: old.get(`${i.kind}|${i.name}`)?.weight ?? 0 })) });
     }
     if (marks.length) toast(`Notas: ${marks.length} ramo${marks.length === 1 ? "" : "s"} al día`);
+    if (!sem.active) toast(`Phoenix aún muestra ${sem.name}: quedó al día en ese semestre`, "aviso");
     location.hash = items.length ? "#inicio" : "#notas";
   };
   if (rows.every(known) && rows.some((x) => map[x.key])) return run((x) => map[x.key]);
@@ -2088,6 +2160,14 @@ async function render() {
     }
   } catch (e) {
     console.warn(e); // el error ya se mostró como toast
+    if (changed && token && seq === renderSeq) { // si no, quedaría la pantalla anterior, o nada
+      v.innerHTML = `
+        <section class="card mx-auto max-w-md text-center"><h1 class="h2">No pudimos cargar esta pantalla</h1>
+          <p class="muted mt-2">Puede ser tu conexión: cuando vuelva, se carga sola.</p>
+          <button data-reintentar class="btn-primary mt-4">Reintentar</button></section>`;
+      $("[data-reintentar]", v).onclick = render;
+      edited = false;
+    }
   }
   if (seq !== renderSeq) return;
   v.classList.remove("leaving", "leaving-l", "leaving-r");
@@ -2098,9 +2178,12 @@ async function render() {
     void v.offsetWidth; // reinicia la animación
     v.classList.add("entering" + dir);
   }
+  const parte = arg && document.getElementById(arg); // #inicio/fuiste: la pantalla y a qué parte de ella ir
+  if (parte) { parte.scrollIntoView(); history.replaceState(null, "", "#" + route); } // una sola vez: al refrescar no vuelve a saltar
 }
 
 $("#view").addEventListener("input", () => { edited = true; });
 addEventListener("hashchange", () => { closeDialog(); render(); });
+addEventListener("online", () => { if (!edited) render(); });
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

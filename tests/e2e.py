@@ -38,6 +38,15 @@ def pausar(srv, si):
     assert fn(int(srv._handle)) == 0
 
 
+def esperar(pg, js, seconds=5):
+    """Espera a que la expresión se cumpla (wait_for_function usa eval(), que la política de seguridad de index.html bloquea)."""
+    for _ in range(seconds * 20):
+        if pg.evaluate(js):
+            return
+        pg.wait_for_timeout(50)
+    raise AssertionError(js)
+
+
 def new_tab(page):
     with page.expect_popup() as pop:
         page.evaluate("window.open('about:blank')")
@@ -140,30 +149,44 @@ def mail_link(mails, to, kind):
     raise AssertionError(f"no llegó el correo de {kind} a {to}: {mails}")
 
 
-def main():
+def servidor(port, **extra):
+    """Falven con una base SQLite nueva, ya respondiendo. Devuelve el proceso y la ruta de la base."""
     db = Path(tempfile.mkdtemp()) / "e2e.db"
-    mails = []
-    resend = fake_resend(mails)
-    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}", "FALTAPP_NO_HOLIDAYS": "1",
-           "RESEND_API_KEY": "re_e2e", "RESEND_URL": "http://127.0.0.1:8767/emails", "PUBLIC_URL": URL}
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db}", "FALTAPP_NO_HOLIDAYS": "1", "RESEND_API_KEY": "re_e2e",
+           "PUBLIC_URL": f"http://127.0.0.1:{port}", **extra}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, capture_output=True)
     exe = sys.executable
     if sys.platform == "win32":  # el python de .venv solo lanza otro proceso: se abre el de verdad para poder pausarlo
         exe, env["__PYVENV_LAUNCHER__"] = sys._base_executable, sys.executable
-    srv = subprocess.Popen([exe, "-m", "uvicorn", "app.main:app", "--port", str(PORT)], cwd=ROOT, env=env,
+    srv = subprocess.Popen([exe, "-m", "uvicorn", "app.main:app", "--port", str(port)], cwd=ROOT, env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        try:
+            httpx.get(f"http://127.0.0.1:{port}")
+            break
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    return srv, db
+
+
+def contexto(b, fecha="2026-10-20", ancho=390):
+    """Navegador aparte en un día fijo (por defecto a mitad del semestre 2026-2): la prueba da lo mismo cuando se corra."""
+    c = b.new_context(viewport={"width": ancho, "height": 844})
+    c.clock.set_fixed_time(f"{fecha}T12:00:00")
+    return c
+
+
+def main():
+    mails = []
+    resend = fake_resend(mails)
+    srv, db = servidor(PORT, RESEND_URL="http://127.0.0.1:8767/emails")
     try:
-        for _ in range(50):
-            try:
-                httpx.get(URL)
-                break
-            except httpx.HTTPError:
-                time.sleep(0.1)
         with sync_playwright() as pw:
             b = pw.chromium.launch(channel="chromium")  # Chromium completo: el "headless shell" no soporta notificaciones
-            page = b.new_page(viewport={"width": 390, "height": 844})
+            page = contexto(b).new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.context.on("console", lambda m: errors.append(m.text) if "Content Security Policy" in m.text else None)
             page.goto(URL)
 
             page.get_by_role("button", name="Crear cuenta").first.click()
@@ -197,8 +220,7 @@ def main():
             expect(page.get_by_text("Choca con")).to_have_count(4)  # 2 topes: jueves 11:30 y viernes 09:45
 
             # topes en Inicio (1 de octubre): elegir a cuál ir, cambiar, deshacer, o turnarse
-            tc = b.new_context(viewport={"width": 390, "height": 844})
-            tc.clock.set_fixed_time("2026-10-01T12:00:00")
+            tc = contexto(b, "2026-10-01")
             tp = tc.new_page()
             tp.on("pageerror", lambda e: errors.append(str(e)))
             tp.goto(URL)
@@ -288,7 +310,7 @@ def main():
             expect(page.locator("#hdr img")).to_be_visible()
 
             # apariencia: sigue el modo del dispositivo y se puede fijar a mano (queda guardado)
-            bg = lambda c: page.wait_for_function(f"getComputedStyle(document.documentElement).backgroundColor === '{c}'", timeout=3000)
+            bg = lambda c: esperar(page, f"getComputedStyle(document.documentElement).backgroundColor === '{c}'")
             noche, claro = "rgb(15, 23, 39)", "rgb(244, 247, 252)"
             expect(page.get_by_role("button", name="Automático")).to_have_attribute("aria-pressed", "true")
             page.emulate_media(color_scheme="dark")
@@ -301,8 +323,8 @@ def main():
             expect(page.get_by_role("button", name="Oscuro")).to_have_attribute("aria-pressed", "true")
             bg(noche)
             # las opciones de un <select> con fondo y texto propios (si no, en Windows salen blanco sobre blanco)
-            opt = lambda fondo, texto: page.wait_for_function(
-                f"(o => getComputedStyle(o).backgroundColor === '{fondo}' && getComputedStyle(o).color === '{texto}')(document.querySelector('select option'))", timeout=3000)
+            opt = lambda fondo, texto: esperar(page,
+                f"(o => getComputedStyle(o).backgroundColor === '{fondo}' && getComputedStyle(o).color === '{texto}')(document.querySelector('select option'))")
             opt("rgb(23, 36, 58)", "rgb(237, 244, 255)")
             page.get_by_role("button", name="Automático").click()
             bg(claro)
@@ -364,8 +386,7 @@ def main():
             # progreso del semestre y aviso de "ya puedes faltar a todo" (fecha fija: 1 dic, queda solo el miércoles 2)
             token = imp.evaluate("localStorage.getItem('token')")
             imp.close()
-            dic = b.new_context(viewport={"width": 390, "height": 844})  # contexto aparte: el reloj falso es por contexto
-            dic.clock.set_fixed_time("2026-12-01T12:00:00")
+            dic = contexto(b, "2026-12-01")  # contexto aparte: el reloj falso es por contexto
             dp = dic.new_page()
             dp.goto(URL)
             dp.evaluate("t => localStorage.setItem('token', t)", token)
@@ -391,8 +412,7 @@ def main():
             expect(dp.locator("#view.entering")).to_be_attached()
             dic.close()
             # 1 de octubre: aún no puede faltar a todo, pero sí si va seguido unas semanas
-            octc = b.new_context(viewport={"width": 390, "height": 844})
-            octc.clock.set_fixed_time("2026-10-01T12:00:00")
+            octc = contexto(b, "2026-10-01")
             op = octc.new_page()
             op.goto(URL)
             op.evaluate("t => localStorage.setItem('token', t)", token)
@@ -520,8 +540,7 @@ def main():
             assert "SUMMARY:Prueba · Bases de Datos · 2° Prueba Parcial" in ics.replace("\r\n ", ""), ics[:500]
             imp.locator("#dlg [data-close]").click()
             # Inicio: las pruebas de los próximos 7 días con lo que necesita (20/10: la del 22/10 sí, Lab 2 del 12/11 no)
-            sem = b.new_context(viewport={"width": 390, "height": 844})
-            sem.clock.set_fixed_time("2026-10-20T12:00:00")
+            sem = contexto(b, "2026-10-20")
             sp = sem.new_page()
             sp.goto(URL)
             sp.evaluate("t => localStorage.setItem('token', t)", imp.evaluate("localStorage.getItem('token')"))
@@ -535,7 +554,7 @@ def main():
             # servidor dormido (como Render tras 15 min sin uso): la app abre igual con lo guardado y avisa que está despertando
             page.goto(URL + "/#inicio")
             expect(page.locator("[data-progress]")).to_be_visible()
-            page.wait_for_function("navigator.serviceWorker.controller !== null")
+            esperar(page, "navigator.serviceWorker.controller !== null")
             waking = page.get_by_text("Despertando el servidor")
             pausar(srv, True)  # conexiones colgadas, igual que mientras Render despierta
             try:
@@ -563,7 +582,7 @@ def main():
               window.fetch = (u, o) => (String(u).startsWith("/api") ? (window.__calls.push(String(u)), gate.then(() => f(u, o))) : f(u, o)); })()"""
             tok = page.evaluate("localStorage.getItem('token')")
             hdr = {"Authorization": "Bearer " + tok}
-            ic = b.new_context(viewport={"width": 390, "height": 844})
+            ic = contexto(b)
             ip = ic.new_page()
             ip.on("pageerror", lambda e: errors.append(str(e)))
             ip.goto(URL)
@@ -587,7 +606,7 @@ def main():
             ip.reload()
             ip.get_by_label("Estado").fill("escribiendo")
             ip.evaluate("window.__go()")
-            ip.wait_for_function("localStorage.getItem('api:/me').includes('Desde otro aparato')")  # la respuesta ya llegó
+            esperar(ip, "localStorage.getItem('api:/me').includes('Desde otro aparato')")  # la respuesta ya llegó
             ip.wait_for_timeout(500)
             expect(ip.get_by_label("Estado")).to_have_value("escribiendo")
             ip.evaluate("location.hash = '#inicio'")
@@ -598,7 +617,7 @@ def main():
             ic.close()
 
             # olvidó la contraseña: con usuario + código pone una nueva y recibe otro código
-            rc = b.new_context(viewport={"width": 390, "height": 844})
+            rc = contexto(b)
             rp = rc.new_page()
             rp.goto(URL)
             rp.get_by_role("button", name="¿Olvidaste tu contraseña?").click()
@@ -628,7 +647,7 @@ def main():
             con.execute("UPDATE users SET recovery_hash = NULL WHERE username = 'antigua'")
             con.commit()
             con.close()
-            ac = b.new_context(viewport={"width": 390, "height": 844})
+            ac = contexto(b)
             ap = ac.new_page()
             ap.goto(URL)
             ap.evaluate("t => localStorage.setItem('token', t)", tok)
@@ -733,7 +752,7 @@ def main():
             page.get_by_label("Correo", exact=True).fill("Cris@correo.cl")
             page.get_by_role("button", name="Verificar").click()
             expect(page.get_by_text("Te enviamos un enlace")).to_be_visible()
-            vc = b.new_context(viewport={"width": 390, "height": 844})  # el correo se abre en otro navegador, sin sesión
+            vc = contexto(b)  # el correo se abre en otro navegador, sin sesión
             vp = vc.new_page()
             vp.goto(mail_link(mails, "cris@correo.cl", "verificar"))
             expect(vp.get_by_role("heading", name="Correo confirmado")).to_be_visible()
@@ -771,4 +790,6 @@ def main():
 
 
 if __name__ == "__main__":
+    casos = subprocess.Popen([sys.executable, str(ROOT / "tests" / "e2e_casos.py")])  # en paralelo
     main()
+    sys.exit(casos.wait())

@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.auth import current_user, hash_password, make_link, make_token, pw_mark, read_link, verify_password
 from app.horario_uls import parse as parse_horario_uls
@@ -330,6 +330,30 @@ def reset(body: ResetIn, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     clear_limit(db, f"login:{u.username}")
     notify_password(tasks, db, u)
     return {"token": make_token(u)}
+
+
+def confirm_password(db: Session, u: User, password: str) -> None:
+    """Para cambiar la contraseña o eliminar la cuenta: una sesión abierta en un aparato ajeno no alcanza. 403 y no 401: con 401 la app cierra la sesión."""
+    key = f"login:{u.username}"
+    check_attempts(db, key)
+    if not verify_password(password, u.password_hash):
+        record(db, key, FAIL_WINDOW)
+        raise HTTPException(403, "Esa no es tu contraseña actual")
+    clear_limit(db, key)
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=100)
+    password: str = Field(min_length=6, max_length=100)
+
+
+@router.put("/me/password")
+def put_password(body: PasswordIn, tasks: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    confirm_password(db, user, body.current)
+    user.password_hash = hash_password(body.password)
+    db.commit()
+    notify_password(tasks, db, user)
+    return {"token": make_token(user)}  # las sesiones con la contraseña anterior se cierran, también la de quien la cambió
 
 
 @router.get("/me")
@@ -991,7 +1015,8 @@ def add_friend(body: FriendIn, user: User = Depends(current_user), db: Session =
     if f.status == "accepted":
         push.notify(db, [other.id], f"{user.display_name} aceptó tu solicitud", "Ahora pueden coordinar qué días faltar.", "/#amigos")
     else:
-        push.notify(db, [other.id], f"{user.display_name} quiere ser tu amigo", f"@{user.username} te envió una solicitud en Falven.", "/#amigos")
+        push.notify(db, [other.id], f"{user.display_name} quiere ser tu amigo", f"@{user.username} te envió una solicitud en Falven.", "/#amigos",
+                    key=f"amigo:{user.id}:{date.today()}")  # pedir y cancelar en bucle no manda un aviso cada vez
     return {"status": f.status}
 
 
@@ -1070,15 +1095,15 @@ def create_proposal(body: ProposalIn, today: date = Depends(today_param), user: 
 
 @router.get("/proposals")
 def list_proposals(today: date = Depends(today_param), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    q = select(Proposal).join(ProposalMember).where(ProposalMember.user_id == user.id).order_by(Proposal.date.desc(), Proposal.id.desc())
-    out = []
-    for p in db.scalars(q):
-        members = []
-        for m in p.members:
-            u = db.get(User, m.user_id)
-            members.append(user_out(u) | {"status": m.status, "color": color_on(db, u, p.date, today)})
-        out.append({"id": p.id, "date": p.date, "note": p.note, "creator": user_out(db.get(User, p.creator_id)), "members": members})
-    return out
+    q = select(Proposal).options(selectinload(Proposal.members)).join(ProposalMember).where(ProposalMember.user_id == user.id) \
+        .order_by(Proposal.date.desc(), Proposal.id.desc())
+    props = db.scalars(q).all()
+    # cada persona y su horario se cargan una vez, no una por propuesta (quien la creó también es miembro)
+    gente = {u.id: u for u in db.scalars(select(User).where(User.id.in_({m.user_id for p in props for m in p.members})))}
+    planes = {u.id: load_plan(db, s) for u in gente.values() if (s := active_semester(db, u))}
+    return [{"id": p.id, "date": p.date, "note": p.note, "creator": user_out(gente[p.creator_id]), "members": [
+        user_out(gente[m.user_id]) | {"status": m.status, "color": calc.day_color(planes[m.user_id], p.date, today) if m.user_id in planes else "gris"}
+        for m in p.members]} for p in props]
 
 
 @router.post("/proposals/{id}/respond")
@@ -1115,6 +1140,23 @@ def delete_proposal(id: int, today: date = Depends(today_param), user: User = De
     if avisar:
         push.notify(db, avisar, f"{user.display_name} canceló la propuesta del {fecha(when)}",
                     "Se quitaron las faltas que marcó para ese día." if when >= today else note or "Ya no va.", "/#propuestas")
+    return Response(status_code=204)
+
+
+# ---------- eliminar la cuenta ----------
+class DeleteMe(BaseModel):
+    password: str = Field(max_length=100)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(body: DeleteMe, today: date = Depends(today_param), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sin vuelta atrás. La base borra sola todo lo que cuelga del usuario (ON DELETE CASCADE); antes se cancelan sus propuestas
+    que vienen, para avisar a los invitados y quitarles las faltas que marcaron."""
+    confirm_password(db, user, body.password)
+    for pid in db.scalars(select(Proposal.id).where(Proposal.creator_id == user.id, Proposal.date >= today)).all():
+        delete_proposal(pid, today, user, db)
+    db.delete(user)
+    db.commit()
     return Response(status_code=204)
 
 
@@ -1392,7 +1434,7 @@ def cron_daily(key: str = "", today: date | None = None, db: Session = Depends(g
         hoy = [c.name for c in s.courses if any(today in p.dates[x.id] and (x.id, today) not in p.absences for x in c.slots)]
         if hoy and res["calendar"].get(today.isoformat(), "gris") != "gris":
             push.notify(db, [uid], "¿Faltaste a alguna clase hoy?", f"Hoy tuviste {', '.join(hoy)}. Si faltaste, márcalo en un toque.",
-                        "/#inicio", key=f"diario:{today}")
+                        "/#inicio/fuiste", key=f"diario:{today}")
         for e in s.events:
             if e.date == today + timedelta(days=1):
                 ramo = next((c.name for c in s.courses if c.id == e.course_id), "")
@@ -1403,10 +1445,17 @@ def cron_daily(key: str = "", today: date | None = None, db: Session = Depends(g
             title = ("Ya puedes faltar a todo lo que queda del semestre" if all(c["faltar_todo"] for c in res["courses"])
                      else f"Ya puedes faltar a todo lo que queda en {', '.join(c['name'] for c in nuevos)}")
             push.notify(db, [uid], title, "Por asistencia ya cumples. Ojo con las pruebas.", "/#inicio")
-        if (u := db.get(User, uid)).imported_at:  # solo a quien importa: si pasa una semana o más sin hacerlo, un aviso por semana
+        # solo a quien importa: si pasa una semana o más sin hacerlo, un aviso por semana. Desde que parte el semestre y hasta 4
+        # semanas después de la última clase (exámenes y notas finales): en vacaciones no hay nada que actualizar
+        if (u := db.get(User, uid)).imported_at and today <= s.end_date + timedelta(weeks=4):
             t = u.imported_at if u.imported_at.tzinfo else u.imported_at.replace(tzinfo=timezone.utc)
             last = t.astimezone(ZoneInfo("America/Santiago")).date()
-            if (dias := (today - last).days) >= 7:
-                push.notify(db, [uid], "¿Actualizamos tus faltas?", f"Hace {dias} días que no importas desde tu universidad: tus faltas y notas pueden estar desactualizadas.",
-                            "/#importar", key=f"importar:{last}:{dias // 7}")
+            desde = max(last, s.start_date)  # en un semestre nuevo se cuenta desde que parten las clases
+            if (dias := (today - desde).days) >= 7:
+                push.notify(db, [uid], "¿Actualizamos tus faltas?", f"Hace {(today - last).days} días que no importas desde tu universidad: tus faltas y notas pueden estar desactualizadas.",
+                            "/#importar", key=f"importar:{desde}:{dias // 7}")
+    for r in db.scalars(select(RateLimit)).all():  # el límite más largo es de un día: lo anterior ya no cuenta
+        if epoch() - max(r.times, default=0) > 86400:
+            db.delete(r)
+    db.commit()
     return {"ok": True}

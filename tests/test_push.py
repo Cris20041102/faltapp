@@ -194,3 +194,55 @@ def test_recordatorio_importar(client, sent, monkeypatch):
     importar(16)
     run("2026-10-20")  # recién importó: nada
     assert len(avisos()) == 2
+
+
+def test_recordatorio_importar_no_molesta_en_vacaciones(client, sent, monkeypatch):
+    """Sigue unas semanas después de la última clase (exámenes y notas finales) y para; en el semestre nuevo vuelve a la semana de clases."""
+    from datetime import datetime, timezone
+    monkeypatch.setenv("CRON_SECRET", "s3cr3t")
+    monkeypatch.setattr("app.api.now", lambda: datetime(2026, 12, 3, 15, tzinfo=timezone.utc))
+    h = register(client)
+    subscribe(client, h, "cel")
+    c = new_course(client, h, new_semester(client, h)["id"])  # las clases terminan el 4-12
+    client.post("/api/absences/import", headers=h, json={"items": [{"course_id": c["id"], "present": ["2026-09-30"]}]})
+
+    def avisos(*dias):
+        for d in dias:
+            client.get("/api/cron/daily", params={"key": "s3cr3t", "today": d})
+        return sum("importas" in p["body"] for _, p in sent)
+    assert avisos("2026-12-20") == 1
+    assert avisos("2027-01-10", "2027-02-20") == 1
+    new_semester(client, h, name="2027-1", start_date="2027-03-15", end_date="2027-07-02")
+    assert avisos("2027-03-01", "2027-03-16") == 1
+    assert avisos("2027-03-22") == 2
+
+
+def test_aviso_diario_abre_en_la_pregunta(client, sent, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "s3cr3t")
+    h = register(client)
+    subscribe(client, h, "cel")
+    new_course(client, h, new_semester(client, h)["id"])
+    client.get("/api/cron/daily", params={"key": "s3cr3t", "today": "2026-09-30"})
+    assert next(p for _, p in sent if "¿Faltaste" in p["title"])["url"] == "/#inicio/fuiste"
+
+
+def test_pedir_amistad_en_bucle_avisa_una_vez_al_dia(client, sent):
+    ha, hb = register(client, "ana"), register(client, "beto")
+    subscribe(client, hb, "beto")
+    for _ in range(3):
+        assert client.post("/api/friends", headers=ha, json={"username": "beto"}).status_code == 200
+        assert client.delete(f"/api/friends/{me(client, hb)['id']}", headers=ha).status_code == 204  # la cancela
+    assert len(sent) == 1
+
+
+def test_el_cron_limpia_los_intentos_vencidos(client, monkeypatch):
+    from time import time
+
+    from app.models import RateLimit
+    monkeypatch.setenv("CRON_SECRET", "s3cr3t")
+    with client.db() as db:
+        db.add_all([RateLimit(key="login:vieja", times=[time() - 3 * 86400]), RateLimit(key="mail:*", times=[time() - 3 * 86400, time() - 60])])
+        db.commit()
+    client.get("/api/cron/daily", params={"key": "s3cr3t"})
+    with client.db() as db:
+        assert [r.key for r in db.query(RateLimit)] == ["mail:*"]  # el tope diario de correos sigue contando

@@ -219,3 +219,60 @@ def test_solo_quien_la_creo_la_borra(client):
     assert r.status_code == 403 and r.json()["detail"] == "Solo quien creó la propuesta puede borrarla"
     assert client.delete(f"/api/proposals/{pid}", headers=register(client, "carla")).status_code == 404
     assert len(client.get("/api/proposals", headers=ha).json()) == 1
+
+
+def test_propuestas_no_multiplican_consultas(client):
+    """La app pide las propuestas en cada cambio de pantalla: el historial crece, las consultas a la base no."""
+    from sqlalchemy import event
+    ha, hb, ida, idb = friends(client)
+    for h in (ha, hb):
+        sid = new_semester(client, h)["id"]
+        for i in range(3):
+            new_course(client, h, sid, name=f"Ramo {i}")
+    n = [0]
+    event.listen(client.db.kw["bind"], "before_cursor_execute", lambda *a: n.__setitem__(0, n[0] + 1))
+
+    def consultas():
+        n[0] = 0
+        assert client.get("/api/proposals", headers=ha, params={"today": "2026-09-29"}).status_code == 200
+        return n[0]
+    proponer = lambda d: client.post("/api/proposals", headers=ha, json={"date": d, "user_ids": [idb]})
+    proponer("2026-10-07")
+    una = consultas()
+    for d in ("2026-10-14", "2026-10-21", "2026-10-28", "2026-11-04"):
+        proponer(d)
+    assert consultas() == una
+
+
+# ---------- eliminar la cuenta ----------
+def test_eliminar_la_cuenta_borra_todo_lo_suyo(client):
+    from sqlalchemy import text
+
+    from app.models import Offer, Semester, User
+    from tests.test_offers import OFERTA
+    ha, hb, ida, idb = friends(client)
+    for h in (ha, hb):
+        sid = new_semester(client, h)["id"]
+        new_course(client, h, sid)
+        client.post(f"/api/semesters/{sid}/events", headers=h, json={"kind": "prueba", "date": "2026-10-01", "title": "Certamen"})
+        client.post(f"/api/semesters/{sid}/no-class-days", headers=h, json={"date": "2026-09-18", "reason": "Fiestas"})
+    for d in ("2026-10-07", "2026-10-14"):  # beto se suma a las dos: la primera ya habrá pasado
+        pid = client.post("/api/proposals", headers=ha, json={"date": d, "user_ids": [idb]}).json()["id"]
+        client.post(f"/api/proposals/{pid}/respond", headers=hb, json={"accept": True})
+    carrera(client, ha)
+    assert client.put("/api/offers", headers=ha, json=OFERTA).status_code == 200
+    borrar = lambda clave: client.request("DELETE", "/api/me", headers=ha, json={"password": clave}, params={"today": "2026-10-08"})
+
+    assert borrar("otra-cosa").status_code == 403  # y no 401: con 401 la app cierra la sesión
+    assert client.get("/api/me", headers=ha).status_code == 200
+
+    assert borrar("secreto1").status_code == 204
+    assert client.get("/api/me", headers=ha).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "ana", "password": "secreto1"}).status_code == 401
+    # a beto se le cancela la propuesta que venía (con la falta que le marcó) y le queda la falta del día que ya pasó
+    assert client.get("/api/proposals", headers=hb).json() == [] and faltas(client, hb) == ["2026-10-07"]
+    assert client.get("/api/friends", headers=hb).json()["friends"] == []
+    with client.db() as db:
+        assert [u.username for u in db.query(User)] == ["beto"] and db.query(Semester).count() == 1
+        assert db.query(Offer).one().updated_by is None  # la oferta es de toda la carrera: se queda
+        assert db.execute(text("PRAGMA foreign_key_check")).all() == []  # nada suyo quedó colgando en otra tabla
