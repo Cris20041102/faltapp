@@ -33,8 +33,28 @@
 
 /* Movimiento al estilo iOS: corto, suave y con un leve desenfoque. Fuera de @layer para que siempre se incluya. */
 :root { --ease-ios: cubic-bezier(.32, .72, 0, 1); }
-button, a { -webkit-tap-highlight-color: transparent; transition: transform .2s var(--ease-ios), background-color .2s, border-color .2s, color .2s; }
-button:not(:disabled):active { transform: scale(.97); }
+button, a, label, summary { -webkit-tap-highlight-color: transparent; transition: transform .25s var(--ease-ios), background-color .2s, border-color .2s, color .2s, opacity .2s; }
+button:not(:disabled):active, summary:active { transform: scale(.97); }
+:is([class^=btn], [class*=" btn"], #nav a):not(:disabled):active { transform: scale(.94); }
+/* botón ocupado (el servidor responde): un brillo lo recorre, y no alcanza a verse si la respuesta es rápida */
+[aria-busy=true] { opacity: .8; cursor: progress; background-image: linear-gradient(100deg, transparent 35%, rgb(var(--accent) / .45) 50%, transparent 65%); background-size: 250% 100%; background-position: 100% 0; animation: brillo 1.1s .2s linear infinite; }
+@keyframes brillo { to { background-position: 0 0; } }
+/* la marca del menú se desliza hasta la pestaña tocada; --i es su lugar y lo pone render() */
+#nav::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / 6); border-radius: 9px; transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .4s var(--ease-ios), opacity .2s;
+  background: linear-gradient(rgb(var(--brand)), rgb(var(--brand))) 50% 0 / calc(100% - 24px) 3px no-repeat rgb(var(--soft)); }
+#nav:not(:has([aria-current]))::before { opacity: 0; }
+@media (min-width: 1024px) { #nav::before { inset: 0 0 auto; width: auto; height: 48px; transform: translateY(calc(var(--i, 0) * 52px)); background: rgb(var(--soft)); } }
+/* desplegables: la flecha gira y el contenido abre creciendo (donde el navegador no puede, solo aparece) */
+summary svg { transition: transform .3s var(--ease-ios); }
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content { opacity: 0; transition: opacity .3s, height .3s var(--ease-ios), content-visibility .3s allow-discrete; }
+  details[open]::details-content { opacity: 1; }
+  @supports (interpolate-size: allow-keywords) {
+    :root { interpolate-size: allow-keywords; }
+    details::details-content { height: 0; overflow-y: clip; overflow-clip-margin: 6px; }
+    details[open]::details-content { height: auto; }
+  }
+}
 /* cambio de pantalla: la anterior se corre y desenfoca al tiro mientras carga la nueva; entre pestañas de la barra
    la nueva entra desde el lado de la pestaña tocada (-l / -r) y, si no, de borrosa a nítida desde abajo */
 #view { transition: opacity .22s var(--ease-ios), filter .22s var(--ease-ios), transform .22s var(--ease-ios); will-change: opacity, filter, transform; }
@@ -47,8 +67,15 @@ button:not(:disabled):active { transform: scale(.97); }
 @keyframes enter-l { from { opacity: 0; filter: blur(8px); transform: translateX(-48px); } }
 @keyframes enter-r { from { opacity: 0; filter: blur(8px); transform: translateX(48px); } }
 @keyframes enter { from { opacity: 0; filter: blur(10px); transform: translateY(8px) scale(.99); } }
-/* diálogos como hoja de iOS: suben con resorte y el fondo se oscurece y desenfoca */
-dialog::backdrop { background: rgb(16 28 48 / .65); backdrop-filter: blur(4px); }
+/* lo que entra deslizándose se corta en el borde: si no, la página se ensancha y el celular la deja correr de lado */
+main { overflow-x: clip; }
+li[data-k] { background: rgb(var(--surface)); } /* como su tarjeta: al cruzarse, una fila tapa a la otra y no se mezclan los textos */
+/* diálogos como hoja de iOS: suben con resorte y el fondo se oscurece y desenfoca; al cerrarse bajan (lugar, ancho máximo y
+   z-index propios: mientras se va ya no es modal, y sin ellos saltaría) */
+dialog { position: fixed; inset-block: 0; max-width: calc(100% - 6px - 2em); z-index: 40; transition: opacity .2s, transform .2s ease-in, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog:not([open]) { opacity: 0; transform: translateY(24px) scale(.96); pointer-events: none; }
+dialog::backdrop { background: rgb(16 28 48 / .65); backdrop-filter: blur(4px); transition: opacity .2s, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog:not([open])::backdrop { opacity: 0; }
 dialog[open] { animation: sheet .45s var(--ease-ios); }
 dialog[open]::backdrop { animation: fade .3s ease-out; }
 @keyframes sheet { from { opacity: 0; filter: blur(4px); transform: translateY(24px) scale(.96); } }

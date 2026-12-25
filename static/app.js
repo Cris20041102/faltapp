@@ -107,9 +107,41 @@ const store = {
 let token = store.get("token");
 let ME = null;
 
+// ---------- movimiento (el de botones, cuadros y cambio de pantalla está en tailwind.css) ----------
+const CALMA = matchMedia("(prefers-reduced-motion: reduce)"); // «Reducir movimiento» del teléfono: nada se anima
+// el elemento llega a como está ahora partiendo de `desde` (un cuadro o varios)
+const anima = (el, desde, duration = 350) => { if (!CALMA.matches) el?.animate([].concat(desde, {}), { duration, easing: "cubic-bezier(.32, .72, 0, 1)" }); };
+
+// el último botón tocado: mientras el servidor responde se ve ocupado (aria-busy) y otro toque no repite el envío; con un error se sacude
+let tocado = null;
+addEventListener("click", (e) => {
+  tocado = e.target.closest("button, label[class*=btn]");
+  if (tocado?.matches("[aria-busy]")) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener("touchstart", () => {}, { passive: true }); // sin esto en iPhone los botones no se hunden al tocarlos
+
+// Al actualizar lo que ya se ve nada salta: cada tarjeta, fila o bloque se desliza desde donde estaba y lo nuevo aparece.
+// data-k dice quién es quién; si la clave incluye el valor (las faltas que quedan, una respuesta), al cambiar cuenta como nuevo
+const piezas = (zona) => $$("section, details.card, [data-k]", zona)
+  .map((e) => [e, e.dataset.k || $("h2, summary", e)?.textContent, e.getBoundingClientRect()]).filter(([, k, r]) => k && r.width);
+function deslizar(zona, cambiar) {
+  const antes = new Map(piezas(zona).map(([, k, r]) => [k, r])), corrida = new Map();
+  cambiar();
+  if (!antes.size) return; // recién dibujado: no hay de dónde venir
+  for (const [e, k, r] of piezas(zona)) {
+    const a = antes.get(k), [mx, my] = corrida.get([...corrida.keys()].findLast((m) => m.contains(e))) || [0, 0]; // lo que ya se mueve con la tarjeta que lo contiene
+    const x = a ? a.x - r.x : mx, y = a ? a.y - r.y : my;
+    corrida.set(e, [x, y]);
+    if (!a && e.matches("[data-sello]")) anima(e, [{ opacity: 0, transform: "rotate(-24deg) scale(2.4)" }, { opacity: 1, transform: "rotate(-6deg) scale(.9)", offset: .55 }], 500);
+    else if (!a) anima(e, { opacity: 0, transform: "translateY(-8px) scale(.97)" });
+    else if (x !== mx || y !== my) anima(e, { transform: `translate(${x - mx}px, ${y - my}px)` });
+  }
+}
+
 // bad: true = error, "aviso" = advertencia. undo (opcional): función que revierte lo recién hecho; el aviso trae un botón «Deshacer» y dura el doble
 function toast(msg, bad = false, undo) {
   const box = $("#toast");
+  if (bad === true) anima(tocado, [0, -7, 6, -4, 2].map((x) => ({ transform: `translateX(${x}px)` })));
   if (bad && [...box.children].some((x) => x.textContent === msg)) return; // ya se está viendo (sin internet fallan varias cosas a la vez)
   const el = document.createElement("div");
   el.className = `pointer-events-auto flex max-w-sm items-center gap-2 rounded-control px-4 py-2.5 text-sm font-bold shadow-lg ${bad === "aviso" ? "bg-warn-soft text-warn" : bad ? "bg-bad-soft text-bad" : "bg-hero text-hero-fg"}`;
@@ -147,7 +179,14 @@ function waking(p) {
 }
 const clearSaved = () => { try { Object.keys(localStorage).filter((k) => k.startsWith("api:")).forEach((k) => localStorage.removeItem(k)); } catch { /* sin storage */ } };
 
-async function api(method, path, body, opts) {
+// el botón tocado se ve ocupado hasta que hay respuesta; si se responde con lo guardado, no sigue esperando al servidor
+async function api(...datos) {
+  const b = tocado?.hasAttribute("aria-busy") ? null : tocado;
+  b?.setAttribute("aria-busy", "true");
+  try { return await pedir(...datos); } finally { b?.removeAttribute("aria-busy"); }
+}
+
+async function pedir(method, path, body, opts) {
   const key = method === "GET" && token ? "api:" + path.replace(/[?&]today=[^&]*/, "") : null; // "today" cambia a diario
   const saved = key && store.get(key), f = key && fetched[key];
   const synced = (f ? f.gen : 0) === gen; // nada cambió desde que se trajo (o desde que se abrió la app)
@@ -251,7 +290,7 @@ function calendar(el, key, colors, range, onPick, marks = new Set()) {
     const label = `${longDate(k)}${c ? `, ${COLOR[c].label.toLowerCase()}` : ""}${marks.has(k) ? ", prueba" : ""}`;
     const cls = `group/dia relative grid min-h-11 place-items-center text-sm font-bold`;
     cells.push(c && onPick // también los días sin clases: ahí se anota una clase recuperativa
-      ? `<button data-date="${k}" title="${label}" aria-label="${label}" class="${cls}">${dia}</button>`
+      ? `<button data-k="d${k}:${c}" data-date="${k}" title="${label}" aria-label="${label}" class="${cls}">${dia}</button>`
       : `<div ${c ? `data-date="${k}"` : ""} title="${label}" class="${cls}">${dia}</div>`);
   }
   el.innerHTML = `
@@ -262,8 +301,13 @@ function calendar(el, key, colors, range, onPick, marks = new Set()) {
     </div>
     <div class="mt-1 grid grid-cols-7 text-center text-sm font-bold text-muted">${[...SHORT, "Dom"].map((d) => `<div class="py-1">${d}</div>`).join("")}</div>
     <div class="grid grid-cols-7">${cells.join("")}</div>`;
-  $("[data-month-prev]", el).onclick = () => { calMonths[key] = shiftMonth(m, -1); calendar(el, key, colors, range, onPick, marks); };
-  $("[data-month-next]", el).onclick = () => { calMonths[key] = shiftMonth(m, 1); calendar(el, key, colors, range, onPick, marks); };
+  const mover = (n) => {
+    calMonths[key] = shiftMonth(m, n);
+    calendar(el, key, colors, range, onPick, marks);
+    anima(el.lastElementChild, { opacity: 0, transform: `translateX(${28 * n}px)` }); // el mes entra desde el lado de la flecha
+  };
+  $("[data-month-prev]", el).onclick = () => mover(-1);
+  $("[data-month-next]", el).onclick = () => mover(1);
   if (onPick) $$("button[data-date]", el).forEach((b) => (b.onclick = () => onPick(b.dataset.date)));
 }
 
@@ -594,10 +638,10 @@ function courseCard(c, fin) {
   const numero = !fin ? c.quedan : c.dictadas ? `${Math.floor((100 * (c.dictadas - c.reales)) / c.dictadas)}%` : "—"; // hacia abajo: 69,6% no alcanza el 70%
   const just = c.justificadas ?? 0, pct = (n) => `${Math.round((100 * n) / c.dictadas)}%`; // ??: copia guardada de antes
   return `
-    <article data-course="${c.id}" class="overflow-hidden rounded-panel border bg-surface ${{ verde: "border-line", amarillo: "border-warn/45", rojo: "border-bad/50" }[nivel]}">
+    <article data-k="c${c.id}" data-course="${c.id}" class="overflow-hidden rounded-panel border bg-surface ${{ verde: "border-line", amarillo: "border-warn/45", rojo: "border-bad/50" }[nivel]}">
       <details class="group/ramo" data-detalle="${c.id}" ${abiertos.has(c.id) ? "open" : ""}>
         <summary class="grid min-h-[86px] grid-cols-[64px_minmax(0,1fr)_16px] items-center gap-2.5 rounded-panel px-2.5 py-2 hover:bg-soft focus-visible:-outline-offset-2 lg:gap-3 lg:px-3">
-          <span data-quedan class="grid h-16 place-items-center rounded-control font-display ${fin ? "text-[23px]" : "text-[44px]"} font-bold leading-none tracking-[-.055em] tabular-nums ${col.soft}">${numero}</span>
+          <span data-k="q${c.id}:${numero}" data-quedan class="grid h-16 place-items-center rounded-control font-display ${fin ? "text-[23px]" : "text-[44px]"} font-bold leading-none tracking-[-.055em] tabular-nums ${col.soft}">${numero}</span>
           <span class="min-w-0">
             <span class="block text-[15px] font-extrabold leading-tight">${esc(c.name)}</span>
             <span class="mt-0.5 block text-sm leading-tight text-muted">${c.kind === "L" ? "Lab" : "Teoría"} · ${fin ? "mínimo " : ""}${c.min_pct}%</span>
@@ -753,7 +797,7 @@ async function inicio(v) {
             return `
           <h3 class="mt-3 text-sm font-extrabold text-brand">${dayLabel(d)}</h3>
           <ul class="mt-1.5 space-y-1.5">${slotsOn(s.courses, d).map((x) => `
-            <li><button data-quick="${d}" data-slot-id="${x.id}" data-ramo-nombre="${esc(x.c.name)}" aria-pressed="${marked.has(x.id)}" class="flex min-h-14 w-full items-center justify-between gap-2 rounded-control border border-line px-2.5 py-1.5 text-left text-sm hover:bg-soft ${marked.has(x.id) ? "bg-soft" : ""}">
+            <li><button data-k="f${d}:${x.id}:${marked.has(x.id)}" data-quick="${d}" data-slot-id="${x.id}" data-ramo-nombre="${esc(x.c.name)}" aria-pressed="${marked.has(x.id)}" class="flex min-h-14 w-full items-center justify-between gap-2 rounded-control border border-line px-2.5 py-1.5 text-left text-sm hover:bg-soft ${marked.has(x.id) ? "bg-soft" : ""}">
               <span class="min-w-0"><span class="block font-extrabold">${esc(x.c.name)}</span><span class="block text-muted">${x.c.kind === "L" ? "Lab" : "Teoría"} · ${x.start_time.slice(0, 5)}</span>${marked.has(x.id) ? "" : ifSkip(x.c, d < today())}</span>
               <span class="flex shrink-0 items-center gap-1 font-extrabold text-brand">${marked.has(x.id) ? `${icon("undo", 15)}Faltaste · deshacer` : "Falté"}</span></button></li>`).join("")}
           </ul>`;
@@ -893,7 +937,7 @@ async function horario(v) {
           <button data-add="${w}" aria-label="Agregar clase el ${d}" class="btn-icon">${icon("add")}</button>
         </div>
         <ul class="space-y-2 p-2.5">${byDay[w].map((x) => `
-          <li><button data-slot="${x.id}" class="block min-h-[76px] w-full rounded-control border border-l-[3px] border-line p-2.5 text-left text-sm hover:brightness-95 ${x.course.kind === "L" ? "border-l-lab bg-lab-soft" : "border-l-brand bg-soft"}">
+          <li data-k="s${x.id}"><button data-slot="${x.id}" class="block min-h-[76px] w-full rounded-control border border-l-[3px] border-line p-2.5 text-left text-sm hover:brightness-95 ${x.course.kind === "L" ? "border-l-lab bg-lab-soft" : "border-l-brand bg-soft"}">
             <span class="block font-bold text-muted">${x.start_time}–${x.end_time}</span>
             <strong class="block">${esc(x.course.name)}</strong>
             <span class="block text-muted">${x.course.kind === "L" ? "Lab" : "Teoría"} · mín. ${x.course.min_pct}%</span>
@@ -909,7 +953,11 @@ async function horario(v) {
     $$("[data-columna]", v).forEach((c) => c.classList.toggle("max-lg:hidden", Number(c.dataset.columna) !== w));
   };
   verDia(diaHorario);
-  $$("[data-dia]", v).forEach((b) => (b.onclick = () => verDia(Number(b.dataset.dia))));
+  $$("[data-dia]", v).forEach((b) => (b.onclick = () => {
+    const w = Number(b.dataset.dia), lado = Math.sign(w - diaHorario);
+    verDia(w);
+    anima($(`[data-columna="${w}"]`, v), { opacity: 0, transform: `translateX(${28 * lado}px)` });
+  }));
   $("[data-nueva]", v).onclick = () => slotDialog(full, diaHorario);
   $("[data-pdf]", v).onchange = async (e) => {
     const file = e.target.files[0];
@@ -1255,7 +1303,7 @@ async function perfil(v) {
 
 // ---------- amigos ----------
 const person = (u, actions, extra = "") => `
-  <li class="flex items-center justify-between gap-2 py-3">
+  <li data-k="u${u.id}" class="flex items-center justify-between gap-2 py-3">
     <button data-profile="${u.id}" class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-control text-left text-sm hover:bg-soft">${avatar(u)}
     <div><div class="font-extrabold">${esc(u.display_name)}</div><div class="text-sm text-muted">@${esc(u.username)}</div>${extra ? `<div class="text-sm text-brand">${extra}</div>` : ""}</div></button>
     <div class="flex gap-2">${actions}</div></li>`;
@@ -1323,14 +1371,15 @@ async function propuestas(v, arg) {
   const tarjeta = (p) => {
     const mine = p.members.find((m) => m.id === ME.id);
     return `
-      <li class="py-3">
+      <li data-k="p${p.id}" class="py-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0"><p class="flex items-center gap-1.5 text-sm font-bold text-brand">${icon("calendar", 16)}${longDate(p.date)}</p>${p.note ? `<strong class="mt-1 block break-words">“${esc(p.note)}”</strong>` : ""}<p class="muted">Propuesta de @${esc(p.creator.username)}</p></div>
-          ${p.date < today() ? `<span class="chip bg-soft text-muted">Pasada</span>` : ""}
+          ${p.date < today() ? `<span class="chip bg-soft text-muted">Pasada</span>`
+            : p.creator.id !== ME.id && mine?.status === "accepted" ? `<span data-k="sello${p.id}" data-sello class="chip shrink-0 origin-right -rotate-6 bg-ticket-front text-ticket-ink">${icon("check", 15)}Te sumaste</span>` : ""}
         </div>
         <ul class="mt-2 space-y-1.5 text-sm">${p.members.map((m) => `
           <li class="flex items-center justify-between gap-2"><span class="font-bold">${esc(m.display_name)}</span>
-          <span class="flex items-center gap-1 text-right text-muted">${COLOR[m.color].icon ? icon(COLOR[m.color].icon, 16, COLOR[m.color].tone) : ""}${COLOR[m.color].label} · ${STATUS[m.status]}</span></li>`).join("")}
+          <span data-k="m${p.id}:${m.id}:${m.status}" class="flex items-center gap-1 text-right text-muted">${COLOR[m.color].icon ? icon(COLOR[m.color].icon, 16, COLOR[m.color].tone) : ""}${COLOR[m.color].label} · ${STATUS[m.status]}</span></li>`).join("")}
         </ul>
         ${mine?.status === "pending" ? `<div class="mt-3 grid grid-cols-2 gap-2"><button data-respond="${p.id}" data-accept="1" class="btn-primary">Me sumo</button><button data-respond="${p.id}" class="btn">No puedo</button></div>` : ""}
         ${p.creator.id === ME.id ? `<button data-del-prop="${p.id}" data-past="${p.date < today() ? 1 : ""}" class="btn-danger mt-3">Borrar propuesta</button>` : ""}
@@ -1390,8 +1439,10 @@ async function refreshBadge() {
   try {
     const props = await api("GET", `/proposals?today=${today()}`, null, { quiet: true });
     const n = props.filter((p) => p.members.some((m) => m.id === ME.id && m.status === "pending")).length;
-    $("#badge").textContent = n;
-    $("#badge").classList.toggle("hidden", !n);
+    const b = $("#badge");
+    if (b.textContent !== String(n)) anima(b, { transform: "scale(1.9)" }); // llegó o se respondió una invitación
+    b.textContent = n;
+    b.classList.toggle("hidden", !n);
   } catch { /* no es crítico */ }
 }
 
@@ -1424,7 +1475,7 @@ async function agenda(v, arg) {
   const events = (await api("GET", `/semesters/${sem.id}/events`)).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   const courseName = (id) => full.courses.find((c) => c.id === id)?.name;
   const item = (e) => `
-    <li class="flex items-center gap-2.5 py-2">
+    <li data-k="e${e.id}" class="flex items-center gap-2.5 py-2">
       <span class="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-soft text-brand">${icon(e.kind === "prueba" ? "exam" : e.kind === "entrega" ? "notas" : "calendar", 19)}</span>
       <div class="min-w-0 flex-1 break-words text-sm"><strong class="block">${esc(e.title)}</strong>
       <p class="text-muted">${KINDS[e.kind]}${e.course_id ? ` · ${esc(courseName(e.course_id))}` : ""}${e.auto ? " · de Phoenix" : ""}</p>
@@ -1892,7 +1943,7 @@ const bindTheme = (v) => $$("[data-theme-pick]", v).forEach((b) => (b.onclick = 
     });
   };
   // cambio con fundido suave donde el navegador lo permite
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(pick);
+  if (document.startViewTransition && !CALMA.matches) document.startViewTransition(pick);
   else pick();
 }));
 
@@ -1971,7 +2022,7 @@ function grillaSemana(combo, quien) {
         // los que se pisan van lado a lado; shortcut: carriles por grupo de choque, una cadena de 3+ topes puede montarse un poco
         const pisa = del.filter((o) => o.b.i < b.f && b.i < o.b.f), n = pisa.length, j = pisa.findIndex((o) => o.b === b);
         const amigos = quien(x.id), t = x.sec[0], otros = pisa.filter((o) => o.b !== b).map((o) => o.x.course.name);
-        return `<div data-bloque="${esc(x.id)}" ${n > 1 ? "data-tope" : ""} class="absolute overflow-hidden rounded-control border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${n > 1 ? "border-2 border-bad" : ""} ${n > 1 ? "bg-bad-soft" : t === "L" ? "border-lab bg-lab-soft" : t === "E" ? "border-line bg-canvas" : "border-brand/30 bg-soft"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px;left:calc(${(100 * j) / n}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${otros.length ? " · tope con " + otros.join(", ") : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
+        return `<div data-k="${esc(x.course.code + t + x.bl.indexOf(b))}" data-bloque="${esc(x.id)}" ${n > 1 ? "data-tope" : ""} class="absolute overflow-hidden rounded-control border px-1.5 py-1 text-[11px] leading-tight ${amigos.length ? "pr-6" : ""} ${n > 1 ? "border-2 border-bad" : ""} ${n > 1 ? "bg-bad-soft" : t === "L" ? "border-lab bg-lab-soft" : t === "E" ? "border-line bg-canvas" : "border-brand/30 bg-soft"}" style="top:${(b.i - ini) * k}px;height:${(b.f - b.i) * k - 2}px;left:calc(${(100 * j) / n}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${x.course.name} ${x.sec} · ${hhmm(b.i)}-${hhmm(b.f)}${x.room ? " · " + x.room : ""}${otros.length ? " · tope con " + otros.join(", ") : ""}${amigos.length ? " · con " + amigos.map((u) => u.display_name).join(", ") : ""}`)}">
         <b class="line-clamp-2 font-bold">${esc(x.course.name)}</b><span class="text-muted">${esc(x.sec)}${x.room ? " · " + esc(x.room) : ""}</span>
         ${amigos.length ? `<span class="absolute right-0.5 top-0.5 flex flex-col gap-0.5">${amigos.map((u) => `<span class="grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-bold text-on-brand">${esc(iniciales(u))}</span>`).join("")}</span>` : ""}
       </div>`;
@@ -2019,7 +2070,8 @@ async function armar(v) {
     const n = $$("[data-ramo]:checked", d).length;
     $("[data-cuenta]", d).textContent = n ? `${n} marcado${n > 1 ? "s" : ""}` : "";
   });
-  const pintar = () => {
+  const pintar = () => deslizar($("[data-resultado]", v), dibujar); // de una opción a otra se ve qué bloques cambian de lugar
+  const dibujar = () => {
     const gs = grupos(offer.courses, st.sel), out = $("[data-resultado]", v);
     const combos = combinar(gs, new Set(st.choca.filter((x) => st.sel.includes(x)))).map((c) => ({ c, m: metricas(c), k: c.reduce((n, x) => n + quien(x.id).length, 0), id: c.map((x) => x.id).sort().join() }));
     combos.sort((ORDEN[st.orden] || ORDEN.ventanas)[0]);
@@ -2134,7 +2186,11 @@ async function render() {
   if (token && route === "login") { location.hash = "#inicio"; return; }
   document.body.toggleAttribute("data-sesion", !!token);
   const seccion = { armar: "horario", semestre: "inicio", importar: "inicio" }[route] || route; // pantallas que cuelgan de una del menú
-  $$("#nav [data-route]").forEach((a) => a.dataset.route === seccion ? a.setAttribute("aria-current", a.dataset.route === route ? "page" : "true") : a.removeAttribute("aria-current"));
+  $$("#nav [data-route]").forEach((a, i) => {
+    if (a.dataset.route !== seccion) return a.removeAttribute("aria-current");
+    a.setAttribute("aria-current", a.dataset.route === route ? "page" : "true");
+    $("#nav").style.setProperty("--i", i); // la marca se desliza hasta aquí
+  });
   const v = $("#view"), changed = route !== shown, seq = ++renderSeq;
   // entre pestañas de la barra, la nueva pantalla entra desde el lado de la pestaña tocada; si no, entra desde abajo
   const order = $$("#nav [data-route]").map((a) => a.dataset.route), a = order.indexOf(shown), b = order.indexOf(route);
@@ -2150,7 +2206,7 @@ async function render() {
     const box = document.createElement("div");
     await routes[route](box, arg);
     if (seq !== renderSeq || !box.childNodes.length) return; // otra pantalla en camino, o esta redirigió
-    v.replaceChildren(box);
+    if (changed) v.replaceChildren(box); else deslizar(v, () => v.replaceChildren(box));
     edited = false;
     if (ME) { refreshBadge(); syncPush(); }
     // === false: una copia guardada de antes no trae el dato. Y la copia puede ser de antes de crear el código (en este
@@ -2184,6 +2240,6 @@ async function render() {
 
 $("#view").addEventListener("input", () => { edited = true; });
 addEventListener("hashchange", () => { closeDialog(); render(); });
-addEventListener("online", () => { if (!edited) render(); });
+addEventListener("online", () => { tocado = null; if (!edited) render(); }); // se actualiza sola: ningún botón queda esperando
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

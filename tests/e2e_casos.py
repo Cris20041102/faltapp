@@ -1,4 +1,4 @@
-"""E2E de lo que no pasa todos los días: fin de semestre, importar entre semestres, sin internet, la cuenta e invitar.
+"""E2E de lo que no pasa todos los días: fin de semestre, importar entre semestres, sin internet, la cuenta, invitar y el movimiento.
 Lo corre tests/e2e.py en paralelo; solo: python tests/e2e_casos.py  (no lo corre pytest)."""
 import json
 import sys
@@ -149,6 +149,18 @@ def sin_internet(b):
     p.wait_for_timeout(500)
     expect(p.get_by_label("Estado")).to_have_value("escribiendo")
 
+    p = abrir(b, h)
+    falte = p.locator("[data-quick]").first
+    expect(falte).to_be_visible()
+    p.context.set_offline(True)
+    falte.click()
+    expect(p.get_by_text("Sin conexión: no se guardó")).to_be_visible()
+    p.route("**/summary*", lambda r: None)  # vuelve la señal y la pantalla se está actualizando
+    with p.expect_request("**/summary*"):
+        p.context.set_offline(False)
+    with p.expect_request("**/api/absences*"):  # se puede marcar al tiro, sin esperar
+        falte.click()
+
 
 def celular(b):
     """«¿Fuiste a clases?» es lo de todos los días: en el celular va justo después de los ramos, y el aviso diario abre ahí."""
@@ -221,6 +233,117 @@ def invitar(b):
     assert "@fran" in copiado and URL in copiado, copiado
 
 
+OFERTA = {"portal": "phoenix.cic.userena.cl", "term": "1-2027", "courses": [{"level": "7º", "code": "07073", "name": "Base de Datos II", "sections": [
+    {"sec": s, "blocks": [d], "room": "", "teacher": "", "seats": 20} for s, d in (("T-1", "Ma 11:30-13:00"), ("L-1", "Vi 09:45-11:15"), ("L-2", "Lu 08:00-09:30"))]}]}
+ESPIA = """() => { const animate = Element.prototype.animate; window.movidos = [];
+  Element.prototype.animate = function (cuadros, ...r) {
+    movidos.push([this.dataset.k || this.id || this.textContent.trim(), JSON.stringify(cuadros)]);
+    return animate.call(this, cuadros, ...r);
+  };
+  window.ancho = 0;
+  const medir = () => { ancho = Math.max(ancho, document.documentElement.scrollWidth); requestAnimationFrame(medir); };
+  medir();
+}"""
+
+
+def movimiento(b):
+    """Lo que cambia se desliza a su lugar o se nota, y el botón tocado espera al servidor sin repetir el envío."""
+    h, hugo, iris = (cuenta(u) for u in ("gabi", "hugo", "iris"))
+    semestre(h, Cálculo=("T", 60, 1))
+    gabi, id_hugo = (httpx.get(URL + "/api/me", headers=x).json()["id"] for x in (h, hugo))
+    for x in (hugo, iris):
+        assert httpx.post(URL + "/api/friends", headers=x, json={"username": "gabi"}).status_code == 200
+    p = abrir(b, h, "amigos")
+    p.evaluate(ESPIA)
+    movio = lambda quien, como: p.evaluate("([q, c]) => movidos.some(([k, m]) => k.startsWith(q) && m.includes(c))", [quien, como])
+
+    fila = lambda u: p.get_by_role("listitem").filter(has_text=f"@{u}")
+    aceptar, retenidas = fila("hugo").get_by_role("button", name="Aceptar"), []
+    p.route("**/accept", lambda r: retenidas.append(r))  # el servidor demora
+    aceptar.click()
+    expect(aceptar).to_have_attribute("aria-busy", "true")
+    aceptar.click()
+    p.wait_for_timeout(200)
+    assert len(retenidas) == 1, len(retenidas)
+    retenidas[0].continue_()
+    p.unroute("**/accept")
+    expect(fila("hugo").get_by_role("button", name="Ver días")).to_be_visible()
+    assert movio(f"u{id_hugo}", "translate(")  # de Solicitudes a Tus amigos
+    expect(p.locator("[aria-busy]")).to_have_count(0)
+    ver, cuadro = fila("hugo").get_by_role("button", name="Ver días"), p.locator("#dlg")
+    ver.click()
+    expect(cuadro).to_be_visible()
+    assert cuadro.evaluate("""(d) => {
+      const ancho = d.offsetWidth;
+      d.style.transition = "display .2s allow-discrete";
+      d.close();
+      return d.offsetWidth === ancho;
+    }""")  # se va sin cambiar de tamaño, también en iPhone (no conoce `overlay` y deja de ser modal al tiro)
+    cuadro.evaluate("(d) => { d.style.transition = '' }")
+    expect(cuadro).to_be_hidden()
+    p.clock.set_fixed_time("2026-10-20T12:01:00")  # pasó un rato, y ahora el servidor está dormido
+    p.route("**/calendar*", lambda r: None)
+    ver.click()
+    expect(cuadro).to_be_visible()  # con lo guardado
+    expect(ver).not_to_have_attribute("aria-busy", "true")  # la pantalla ya respondió: el botón no sigue esperando
+    cuadro.get_by_label("Cerrar").click()
+    p.get_by_label("Usuario de tu amigo").fill("nadie")
+    p.get_by_role("button", name="Agregar").first.click()
+    esperar(p, "movidos.some(([k, m]) => k === 'Agregar' && m.includes('translateX'))")  # un error sacude el botón
+
+    assert httpx.post(URL + "/api/proposals?today=2026-10-20", headers=hugo, json={"date": "2026-10-27", "user_ids": [gabi]}).status_code == 200
+    ir(p, "propuestas")
+    expect(p.locator("#badge")).to_have_text("1")
+    p.get_by_role("button", name="Me sumo").click()
+    expect(p.get_by_text("Te sumaste")).to_be_visible()
+    assert movio("sello", "rotate(")
+    marca = "new DOMMatrix(getComputedStyle(document.querySelector('#nav'), '::before').transform)"  # la marca del menú llega a la pestaña
+    esperar(p, f"Math.abs({marca}.m41 - document.querySelector('#nav [aria-current]').offsetLeft) < 2")
+
+    ir(p, "inicio")
+    p.locator("[data-quick]").first.click()
+    expect(p.locator("[data-quick]").first).to_have_attribute("aria-pressed", "true")
+    assert movio("q", "opacity") and not movio("c", "opacity")  # el número que bajó, no la tarjeta entera
+    p.get_by_role("button", name="Mes siguiente").click()
+    assert movio("", "translateX(28px)")
+
+    httpx.put(URL + "/api/me/career", headers=h, json={"career": "Ingeniería en Computación"})
+    assert httpx.put(URL + "/api/offers", headers=h, json=OFERTA).status_code == 200
+    ir(p, "armar")
+    p.get_by_label("Base de Datos II").check()
+    assert not movio("07073", "")  # la primera vez no hay de dónde venir
+    p.get_by_role("button", name="Siguiente").click()
+    assert movio("07073L", "translate(") and not movio("07073T", "")  # solo se mueve el laboratorio, que cambió de día
+
+    pc = abrir(b, h, "agenda", ancho=1440)
+    expect(pc.get_by_role("heading", name="Agenda")).to_be_visible()
+    esperar(pc, f"Math.abs({marca}.m42 - document.querySelector('#nav [aria-current]').offsetTop) < 2")
+
+    assert p.evaluate("""() => {
+      const z = document.createElement("div"), y = () => ["[data-k]", "section:last-child"].map((s) => $(s, z).getBoundingClientRect().y);
+      z.innerHTML = '<section><h2>Solicitudes</h2><p data-k="fila">Hugo</p></section><section><h2>Tus amigos</h2><p>Iris</p></section>';
+      document.body.append(z);
+      const antes = y(), [solicitudes, amigos] = z.children;
+      deslizar(z, () => { amigos.append($("[data-k]", z)); solicitudes.replaceWith(); });
+      z.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 0; });
+      const alPartir = y();
+      z.replaceWith();
+      return antes.every((v, i) => Math.abs(v - alPartir[i]) < 1);
+    }""")  # la fila cambia de tarjeta y la tarjeta sube: las dos parten justo desde donde estaban
+
+    ir(p, "horario")
+    p.get_by_role("button", name="Viernes").click()
+    p.wait_for_timeout(300)
+    assert p.evaluate("ancho") == 390, p.evaluate("ancho")  # lo que entra deslizándose no ensancha la página
+
+    p.emulate_media(reduced_motion="reduce")  # «Reducir movimiento» del teléfono: funciona igual, quieto
+    p.evaluate("movidos.length = 0")
+    ir(p, "amigos")
+    fila("iris").get_by_role("button", name="Aceptar").click()
+    expect(fila("iris").get_by_role("button", name="Ver días")).to_be_visible()
+    assert p.evaluate("movidos") == []
+
+
 def main():
     solo = sys.argv[1:]
     fallas = []
@@ -228,7 +351,7 @@ def main():
     try:
         with sync_playwright() as pw:
             b = pw.chromium.launch(channel="chromium")
-            for caso in (cierre, importar, sin_internet, celular, mi_cuenta, invitar):
+            for caso in (cierre, importar, sin_internet, celular, mi_cuenta, invitar, movimiento):
                 if solo and caso.__name__ not in solo:
                     continue
                 try:
